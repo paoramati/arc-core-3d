@@ -1,17 +1,15 @@
 {
   "name": "arc-core-3d",
   "private": true,
-  "engines": {
-    "node": ">=22.18"
-  },
+  "engines": { "node": ">=22.18" },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || exit 0",
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/single-file.js",
     "preview": "vite preview",
     "check": "node check.js",
     "test:sim": "node --no-warnings --test tests/sim/*.test.mjs",
-    "test": "npm run test:sim"
+    "test": "npm run build && node --no-warnings --test tests/sim/*.test.mjs tests/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

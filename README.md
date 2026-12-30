@@ -1,2 +1,44 @@
-# arc-core-3d
-Lightweight 3rd-person powered-armor action prototype (Three.js, TypeScript, Vite)
+# Arc Core 3D
+
+A third-person flight combat game for the browser. Fly the Kestrel through a dusk city, fight seven waves of drones and their Warden, and keep the Spire lit.
+
+Everything is made in code: no models, textures or audio files. The whole game is one HTML file, about 175 KB gzipped.
+
+## Play
+
+```sh
+npm install
+node dev.js      # then open the address it prints
+```
+
+`npm run build` makes the site in `dist/`, plus `dist/arc-core-3d.html`, a single file you can open or send to anyone.
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Move | WASD | Left thumb |
+| Look | Mouse | Right thumb |
+| Up, down | Space, C | Buttons |
+| Boost, dash | Hold Shift, tap Shift | Push the stick past its ring, Dash button |
+| Bolts | Left mouse | Automatic when locked |
+| Lance | Right mouse or E | Hold the button, drag to aim |
+| Missiles | Q | Button |
+| Pause, mute, fullscreen, tuning | P, M, F, T | Buttons |
+
+Things worth knowing: boosting close to a tower recharges the core. Interceptors that hit a building are stunned. The core on your back is your energy gauge.
+
+## Playtesting
+
+Add these to the address:
+
+- `?wave=8` starts at a later wave
+- `?watch` lets the autopilot play
+- `?seed=7` repeats the same run
+- `?quality=0` to `3` fixes the detail level instead of adapting
+
+Press T for the tuning drawer.
+
+## More
+
+- [docs/SPEC.md](docs/SPEC.md): what the game is and why
+- [HACKING.md](HACKING.md): how the code is laid out
+- [IDEAS.md](IDEAS.md): what could come next

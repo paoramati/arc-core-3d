@@ -1,0 +1,173 @@
+// The built game (dist/) in a real browser, driven the way a player would.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { after, before, test } = require("node:test");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require("playwright");
+
+let server, browser, url;
+
+before(async () => {
+  const { preview } = await import("vite");
+  server = await preview({ preview: { port: 4173 } });
+  url = server.resolvedUrls.local[0];
+  browser = await chromium.launch({
+    channel: process.env.CI ? "chrome" : undefined,
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  });
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+/** quality=3 keeps software rendering quick enough to test with. */
+async function open(t, { query = "quality=3&seed=4", base = url, phone = false } = {}) {
+  const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 960, height: 600 } });
+  const page = await context.newPage();
+  t.after(() => context.close());
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto(`${base}?${query}`);
+  await page.locator("#play").waitFor();
+  return { page, errors };
+}
+const start = async (page) => {
+  await page.locator("#play").click();
+  await page.locator("#hud").waitFor();
+  await page.locator("#panel.on").waitFor({ state: "hidden" });
+};
+const reads = (page, id, want) => page.waitForFunction(([id, want]) => new RegExp(want).test(document.getElementById(id).textContent), [id, want], { timeout: 15000 });
+const number = async (page, id) => Number(await page.locator(`#${id}`).textContent());
+
+test("loads cleanly and starts flying", async (t) => {
+  const { page, errors } = await open(t);
+  await start(page);
+  await reads(page, "wave-name", "Wave 1 of 8");
+  await reads(page, "clock", "0:3\\d");
+  assert.deepEqual(errors, []);
+});
+
+test("the single file runs from disk on its own", async (t) => {
+  const asked = [];
+  const { page, errors } = await open(t, { base: pathToFileURL(path.join(__dirname, "..", "dist", "arc-core-3d.html")).href });
+  page.on("request", (r) => asked.push(r.url()));
+  await start(page);
+  await reads(page, "clock", "0:3\\d");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(asked, []);
+});
+
+test("keys fly the suit: strafe, rise, boost", async (t) => {
+  const { page } = await open(t);
+  await start(page);
+  await page.keyboard.down("KeyW");
+  await reads(page, "speed", "2\\d");
+  await page.keyboard.down("Shift");
+  await reads(page, "mode", "Boost|Skim");
+  await reads(page, "speed", "[56]\\d");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("KeyW");
+  await reads(page, "mode", "Hover");
+  const low = await number(page, "alt");
+  await page.keyboard.down("Space");
+  await page.waitForFunction((low) => Number(document.getElementById("alt").textContent) > low + 8, low);
+});
+
+test("pause stops the clock, and losing the window pauses", async (t) => {
+  const { page } = await open(t);
+  await start(page);
+  await page.keyboard.press("KeyP");
+  await page.locator("#resume").waitFor();
+  const clock = await page.locator("#clock").textContent();
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator("#clock").textContent(), clock);
+  await page.locator("#resume").click();
+  await page.locator("#resume").waitFor({ state: "detached" });
+  await page.evaluate(() => dispatchEvent(new Event("blur")));
+  await page.locator("#resume").waitFor();
+});
+
+test("mute and fullscreen toggle", async (t) => {
+  const { page } = await open(t);
+  await start(page);
+  await page.keyboard.press("KeyM");
+  await page.locator("#b-mute.muted").waitFor();
+  await page.keyboard.press("KeyF");
+  await page.locator("#game.fill").waitFor();
+  await page.keyboard.press("KeyF");
+  await page.waitForFunction(() => !document.querySelector("#game.fill"));
+});
+
+test("the tuning drawer changes the game and reaches the Armory", async (t) => {
+  const { page, errors } = await open(t);
+  await start(page);
+  await page.keyboard.press("KeyT");
+  await page.locator("#s-hoverSpeed").fill("60");
+  assert.equal(await page.locator("#o-hoverSpeed").textContent(), "60");
+  await page.locator("#more-cells").click();
+  await page.locator("#skip").click();
+  while (await page.locator("[data-pick]").count()) await page.locator("[data-pick]").first().click();
+  await page.locator("#launch").waitFor();
+  const wallet = await number(page, "wallet");
+  assert.ok(wallet >= 50);
+  const buy = page.locator("[data-buy]:not(:disabled)").first();
+  const cost = parseInt(await buy.textContent(), 10);
+  await buy.click();
+  assert.equal(await number(page, "wallet"), wallet - cost);
+  await page.locator("[data-hold]").first().click();
+  assert.equal(await page.locator('[data-hold][aria-pressed="true"]').count(), 1);
+  await page.locator("#launch").click();
+  await reads(page, "wave-name", "Wave 2 of 8");
+  await page.keyboard.down("KeyD");
+  await reads(page, "speed", "5\\d|60");
+  assert.deepEqual(errors, []);
+});
+
+test("a finished run shows results and can start again", async (t) => {
+  const { page } = await open(t, { query: "quality=3&seed=4&wave=7" });
+  await start(page);
+  await page.keyboard.press("KeyT");
+  await page.locator("#skip").click();
+  while (await page.locator("[data-pick]").count()) await page.locator("[data-pick]").first().click();
+  await page.locator("#launch").click();
+  await reads(page, "wave-name", "Wave 8 of 8");
+  await page.keyboard.press("KeyT");
+  await page.locator("#skip").click();
+  await page.locator("#again").waitFor();
+  assert.match(await page.locator("#panel h2").textContent(), /lights stay on/);
+});
+
+test("a phone can fly, boost, aim and fire with two thumbs", async (t) => {
+  const { page, errors } = await open(t, { phone: true });
+  await page.locator("#play").tap();
+  await page.locator("#t-lance").waitFor();
+  // Every button is reachable and none overlap.
+  const boxes = await page.locator("#touch button, .tools button").evaluateAll((list) => list.map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, id: b.id }; }));
+  for (const a of boxes) {
+    assert.ok(a.l >= 0 && a.t >= 0 && a.r <= 390 && a.b <= 844 && a.w >= 44, a.id);
+    for (const b of boxes) {
+      const gap = Math.hypot((a.l + a.r - b.l - b.r) / 2, (a.t + a.b - b.t - b.b) / 2);
+      if (a !== b) assert.ok(gap >= (a.w + b.w) / 2 - 1, `${a.id} overlaps ${b.id}`);
+    }
+  }
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
+  await touch("touchStart", [90, 700, 1]);
+  await touch("touchMove", [90, 640, 1]);
+  await reads(page, "speed", "2\\d");
+  await touch("touchMove", [90, 600, 1]);
+  await reads(page, "mode", "Boost|Skim");
+  // The other thumb holds the Lance and drags to aim at the same time.
+  const lance = await page.locator("#t-lance").boundingBox();
+  const at = [lance.x + 46, lance.y + 46, 2];
+  await touch("touchStart", [90, 600, 1], at);
+  await page.waitForFunction(() => Number(document.getElementById("energy-n").textContent) < 95);
+  await touch("touchMove", [90, 600, 1], [at[0] - 60, at[1] - 40, 2]);
+  await touch("touchEnd");
+  await reads(page, "mode", "Hover");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.deepEqual(errors, []);
+});
