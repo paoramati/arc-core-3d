@@ -1,0 +1,183 @@
+# Arc Core 3D: specification v2
+
+A third-person flight combat game for the browser. You fly a powered suit through a dusk city and stop a drone swarm from draining the tower that keeps the lights on.
+
+Numbers here are starting values. `src/data/` is the source of truth once the game exists.
+
+## Problem
+
+The 2D prototype proved the wave-and-upgrade loop. It cannot give the feeling of flight: speed between towers, banking hard, breaking a lock. Most browser 3D games that try it load slowly, control badly on a phone, or both.
+
+## The three things this must prove
+
+1. **Flying is fun with no enemies on screen.** If it is not, nothing else matters.
+2. **The city is part of the fight.** Towers are cover, hazard and fuel, not scenery.
+3. **It works with two thumbs.** Phone play is a first-class target, not a port.
+
+## Pillars and what they rule out
+
+| Pillar | So we do | So we don't |
+| --- | --- | --- |
+| Speed near things | Reward flying close to walls | Empty skies, long sightlines with nothing in them |
+| Pressure, not chores | Threaten something you must return to | Waves you can win by running away |
+| Read it at a glance | Friendly is cyan and ivory, hostile is red and magenta, always | Decorative use of those colours |
+| Instant | One small bundle, everything made in code | Models, textures, audio files, loading screens |
+
+## Setting and look
+
+Meridian is an island city at dusk. The **Spire** at its centre powers it. Drones called **the Hollow** arrive every evening to drain it.
+
+The suit is the **Kestrel**: ivory ceramic plates, burnt-orange trim, folding wing vanes, and the Arc Core mounted **on the spine**. The camera sits behind the player, so the core is always in view, and its brightness is the energy gauge. The onboard assistant is **WREN**, which speaks in short lines of text.
+
+> Changed from v1. The crimson-and-gold suit with a chest reactor and a J.A.R.V.I.S. assistant was Marvel's design. The Kestrel is our own, and a core on the back does a job that a core on the chest could not.
+
+The city's lights follow the Spire's health. As it drains, districts go dark, so the player can see they are losing without reading a bar.
+
+## Core loop
+
+1. **Fight** a timed wave (40 to 60 seconds) in open airspace.
+2. **Calibrate**: one stat pick per level gained.
+3. **Armory**: spend Arc Cells on weapon marks, mods or Spire repairs.
+4. Repeat for seven waves, then fight the Warden.
+
+**Win:** destroy the Warden in wave 8.
+**Lose:** the suit reaches 0 integrity, or the Spire does.
+
+When a wave's timer ends, surviving drones burn out and pay nothing. Loose cells are not lost: their value goes into a bonus pool that doubles pickups next wave until it is used up.
+
+### Why there is a Spire
+
+In v1 a wave ended on a timer and the suit outran every enemy, so the best strategy was to hold Boost and leave. The Spire fixes that. Drones that cannot reach you turn on it, siege drones ignore you for it, and damage to it carries over between waves.
+
+## Flight
+
+The simulation runs at a fixed 60 steps per second. Rendering interpolates between steps.
+
+| | Hover | Boost |
+| --- | --- | --- |
+| Use | Aiming, strafing, dodging | Crossing the city, breaking away |
+| Speed | 26 m/s | 64 m/s |
+| Steering | Move relative to camera, separate up and down | Fly where the camera points |
+| Pose | Upright, leaning into movement | Flat, banking into turns |
+
+- **Boost** is held. Weapons work in both modes.
+- **Dash** fires on the *press* of Boost, never on release, so it has no input delay. Keep holding and it flows into Boost. 0.28 s of invulnerability, 1.6 s cooldown. If it is on cooldown, the press just boosts.
+- **Skim**: boosting within 9 m of a building recharges Arc Energy quickly. This is the main reason to fly dangerously.
+- **Collision**: the suit is a 1.6 m sphere against axis-aligned boxes. It slides along surfaces and never sticks or passes through. Scraping does no damage.
+- **Airspace**: a 330 m radius and a 230 m ceiling. Past it, WREN warns and a growing force turns you back. There is no invisible wall.
+
+### Camera
+
+- Behind and slightly above, offset so the suit does not cover the reticle.
+- Moves closer when a building would block the view, and eases back out.
+- Field of view widens from 68 to 84 degrees in Boost. Reduced-motion settings turn off shake and FOV change.
+- Portrait screens use a wider vertical view so the sides stay visible.
+
+## Targeting
+
+- The lock picks the enemy closest to the aim direction inside a **14-degree** cone, within 230 m.
+- The cone is an angle, not a screen distance, so it is the same on every screen shape and the simulation never needs a renderer.
+- Buildings block it. No lock and no damage through walls, for either side.
+- It is sticky: a new target must be clearly better than the current one, so the lock does not flicker.
+- Bolts lead the target. Off-screen threats get arrows at the screen edge.
+
+## Weapons
+
+| Weapon | Behaviour | Mark 2 | Mark 3 | Mark 4 |
+| --- | --- | --- | --- | --- |
+| **Pulse Bolts** | Rapid, alternating hands | +30% damage | Fires pairs | Bolts burst on impact |
+| **Arc Lance** | Held piercing beam, drains energy, ignores armour | Wider, +35% damage | 30% cheaper | Kills refund energy |
+| **Swarm Missiles** | Up to 4 locks, curving flight, 7 s cooldown | 5 locks | 6 locks, faster reload | Two per target |
+| **Thrusters** | Dash and Boost | Shorter cooldown | Dash damages nearby drones | Skim pays double |
+
+Energy is 100. The Lance drains 34 per second. It recharges at 13 per second after a short pause. Draining it completely locks the Lance until 25 has returned.
+
+## The Hollow
+
+| Drone | Health | What it does | How to beat it |
+| --- | --- | --- | --- |
+| **Mite** | 18 | Chases in packs. Goes for the Spire if you are far away | Bolts, missiles |
+| **Interceptor** | 34 | Paints a line for 0.8 s, then charges along it faster than you can boost | Dash sideways when the line brightens |
+| **Lancer** | 52 | Keeps its distance and fires aimed volleys. Needs line of sight | Break sight with a tower, or close in |
+| **Siege** | 420 | Ignores you, hovers to the Spire and drains it. Front armour blocks 65% | Get behind it, or use the Lance |
+| **Warden** | 13000 | Boss. Shielded while its three pylons stand. Fires rings of orbs | Kill the pylons, burn it while exposed |
+
+- Every spawn shows a red portal for 1.5 s first, with the centre of each group at least 45 m from the player.
+- Every ranged or charging attack has a visible wind-up.
+- Drones climb over or around towers instead of pushing against them.
+- At most 36 drones are alive at once, plus the Warden's pylons.
+- An Interceptor that hits a building is stunned. Luring them into towers is a real tactic.
+
+## Progression
+
+Arc Cells are both experience and money. Six stats: **Integrity**, **Output** (damage), **Cycle rate** (fire rate and recharge), **Flight speed**, **Tractor range**, **Repair** (health per second).
+
+- **Calibration**: three different stats offered per level, in common, rare and prime sizes.
+- **Armory**: four offers. Buy, lock for next time, or reroll at a rising price. Spire repair can appear when the Spire is damaged.
+
+## Controls
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Move | WASD | Left thumb anywhere on the left half |
+| Look | Mouse | Drag anywhere on the right half |
+| Up / down | Space / C | Buttons, or look up and fly forward |
+| Boost | Hold Shift | Push the stick past its ring |
+| Dash | Tap Shift | Dash button |
+| Pulse Bolts | Left mouse | Automatic when locked |
+| Arc Lance | Right mouse or E | Hold the button; dragging it also aims |
+| Missiles | Q | Button |
+| Pause, fullscreen, mute, tuning | P, F, M, T | Buttons |
+
+- Ctrl is never used. Ctrl+W closes the tab and a page cannot stop it.
+- Losing pointer lock, window focus or tab visibility pauses the game. That also covers Esc, which browsers keep for themselves.
+- If the browser refuses pointer lock, mouse movement still steers.
+
+## Screen and sound
+
+- **HUD**: suit integrity, energy, Spire integrity, wave timer, cells, level, altitude, mode, missile and dash readiness. Red pulse under 30% integrity.
+- **Tuning drawer**: flight speed, boost speed, camera distance, lock cone, energy recharge, +50 cells, skip wave, invulnerable. Closed by default. Opening it pauses.
+- **Sound**: all synthesised. Weapons, wind that follows speed, and music that thickens with danger. One mute control.
+
+## Architecture
+
+```
+input ──> sim (fixed step, no DOM, no Three.js, seeded random) ──> events ──> sound, particles, HUD
+                          └── state, read only ──> render
+```
+
+- `src/sim/` imports nothing from the browser or Three.js. A test enforces it.
+- The simulation takes an input record per step and appends events. Same seed and same inputs give the same result.
+- Three.js is bundled, not loaded from a CDN. One Vite build makes the GitHub Pages site **and** a single self-contained HTML file, so the two cannot drift.
+- Nothing is saved between sessions.
+
+## Budgets
+
+| | Target |
+| --- | --- |
+| Download | Under 300 KB gzipped |
+| Frame rate | 60 fps on a 2021 mid-range phone, 30 fps floor |
+| Draw calls | Under 120 in a full fight |
+| Simulation | Under 2 ms per step with 36 drones |
+
+Quality steps down by itself (glow first, then resolution) when frames run slow.
+
+## Testing
+
+Test what a player could notice, never mesh structure or private helpers.
+
+- **Simulation (Node)**: flight modes, dash timing, sliding collision, airspace, energy, lock rules, walls blocking shots, each drone's behaviour, Spire loss, wave end, banking, Armory maths, determinism, and scripted pilots that play whole runs: a sharp one wins, a clumsy one loses, one that only flees loses the Spire.
+- **Browser (Playwright)**: loads with no errors, starts, pauses, tunes, reaches the Armory, and works at phone size with touch.
+- **By hand**: does flying feel good, is it 60 fps on a real phone.
+
+## Out of scope
+
+Open-world streaming, missions, melee, full flight-sim physics, imported assets, saves, accounts, leaderboards, multiplayer.
+
+## Playtest shortcuts
+
+In the address: `?wave=8`, `?watch` (autopilot plays), `?seed=7`, `?quality=0` to `3`.
+
+## Decided later
+
+Gamepad support, a second city, endless mode, difficulty levels.
