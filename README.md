@@ -1,6 +1,6 @@
 # Arc Core 3D
 
-A third-person flight combat game for the browser. Fly the Kestrel through a dusk city, fight seven waves of drones and their Warden, and keep the Spire lit.
+A third-person flight combat game for the browser. Fly the Kestrel through a dusk city, pick missions from the beacons around it, and stop the Warden before the Spire goes dark.
 
 Everything is made in code: no models, textures or audio files. The whole game is one HTML file, about 175 KB gzipped.
 
@@ -29,11 +29,15 @@ node dev.js      # then open the address it prints
 
 Things worth knowing: mixing moves builds flow, which raises damage. Rolls bat orbs back. A comet that kills readies the next one. boosting close to a tower recharges the core. Interceptors that hit a building are stunned. The core on your back is your energy gauge.
 
+## Missions
+
+You start on patrol, with nothing chasing you. Fly into a column of gold light to get a briefing. There are defences, hunts, ring runs and rooftop relays, then the Warden once seven are done.
+
 ## Playtesting
 
 Add these to the address:
 
-- `?wave=8` starts at a later wave
+- `?mission=10` starts at that mission, 1 to 10
 - `?watch` lets the autopilot play
 - `?seed=7` repeats the same run
 - `?quality=0` to `3` fixes the detail level instead of adapting

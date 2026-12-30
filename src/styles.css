@@ -151,6 +151,9 @@ input:focus-visible {
   font-size: 14px;
   color: var(--dim);
 }
+#clock.late {
+  color: var(--red);
+}
 #clock {
   font-size: 30px;
   font-weight: 600;
@@ -224,7 +227,7 @@ input:focus-visible {
 #wren {
   position: absolute;
   left: 50%;
-  top: calc(var(--t) + 92px);
+  top: calc(var(--t) + 112px);
   transform: translateX(-50%);
   width: max-content;
   max-width: min(560px, 86vw);
@@ -608,6 +611,38 @@ button.card:hover,
 }
 .next {
   max-width: 44ch;
+}
+.brief {
+  max-width: 600px;
+  padding: clamp(18px, 4vw, 34px);
+  border-radius: 14px;
+  background: rgba(34, 24, 58, 0.94);
+}
+.brief .tag {
+  color: var(--orange);
+  font-size: 17px;
+  font-weight: 700;
+}
+.brief.boss .tag {
+  color: var(--red);
+}
+.brief .say {
+  font-size: 19px;
+}
+.facts {
+  display: grid;
+  gap: 6px;
+}
+.facts span {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+}
+.facts b {
+  color: var(--dim);
+}
+#goal {
+  font-weight: 700;
+  color: var(--orange);
 }
 .results {
   display: grid;

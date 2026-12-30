@@ -6,7 +6,8 @@ import { moveEnemies, moveOrbs } from "./enemies.ts";
 import { fly } from "./flight.ts";
 import { acquire } from "./targeting.ts";
 import { v } from "./vec.ts";
-import { endWave, mend, moveCells, runWave, startWave } from "./waves.ts";
+import { complete, patrol, runMission, runPatrol } from "./missions.ts";
+import { mend, moveCells } from "./waves.ts";
 import { moveShots, shoot } from "./weapons.ts";
 
 const CITY = buildCity();
@@ -32,7 +33,8 @@ export function newGame(seed: number, tuning: Tuning = DEFAULT_TUNING): Game {
     stats: { hull: 0, output: 0, cycle: 0, speed: 0, tractor: 0, repair: 0 },
     marks: { bolts: 1, lance: 1, missiles: 1, thrusters: 1 },
     spire: { hp: SPIRE_HP, maxHp: SPIRE_HP, warned: 0 },
-    wave: 0, waveTime: 0, spawnClocks: [],
+    mission: -1, done: [], refused: -1, targets: [], reached: 0, hold: 0, kills: 0,
+    spireStart: SPIRE_HP, why: "", early: 0, failures: 0, waveTime: 0, spawnClocks: [],
     enemies: [], bolts: [], orbs: [], missiles: [], cells: [], portals: [],
     lance: { on: false, from: v(), to: v() },
     lock: 0, missileLocks: [], aim: v(0, 118, 0),
@@ -46,10 +48,10 @@ export function newGame(seed: number, tuning: Tuning = DEFAULT_TUNING): Game {
   };
 }
 
-export const begin = (g: Game) => startWave(g, 0);
+export const begin = (g: Game) => patrol(g);
 
 export function step(g: Game, input: Input) {
-  if (g.phase !== "wave") return;
+  if (g.phase !== "wave" && g.phase !== "patrol") return;
   g.time += DT;
   fly(g, input);
   acquire(g);
@@ -59,9 +61,10 @@ export function step(g: Game, input: Input) {
   moveOrbs(g);
   moveCells(g);
   mend(g);
-  runWave(g);
+  if (g.phase === "patrol") runPatrol(g);
+  else runMission(g);
 }
 
-export function skipWave(g: Game) {
-  if (g.phase === "wave") endWave(g);
+export function winMission(g: Game) {
+  if (g.phase === "wave") complete(g);
 }

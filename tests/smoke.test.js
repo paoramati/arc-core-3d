@@ -39,6 +39,7 @@ const start = async (page) => {
   await page.locator("#play").click();
   await page.locator("#hud").waitFor();
   await page.locator("#panel.on").waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.getElementById("clock").textContent !== "0:40");
 };
 const reads = (page, id, want) => page.waitForFunction(([id, want]) => new RegExp(want).test(document.getElementById(id).textContent), [id, want], { timeout: 15000 });
 const number = async (page, id) => Number(await page.locator(`#${id}`).textContent());
@@ -46,8 +47,8 @@ const number = async (page, id) => Number(await page.locator(`#${id}`).textConte
 test("loads cleanly and starts flying", async (t) => {
   const { page, errors } = await open(t);
   await start(page);
-  await reads(page, "wave-name", "Wave 1 of 8");
-  await reads(page, "clock", "0:3\\d");
+  await reads(page, "wave-name", "0 of 10 missions");
+  await reads(page, "clock", "Patrol");
   assert.deepEqual(errors, []);
 });
 
@@ -56,7 +57,7 @@ test("the single file runs from disk on its own", async (t) => {
   const { page, errors } = await open(t, { base: pathToFileURL(path.join(__dirname, "..", "dist", "arc-core-3d.html")).href });
   page.on("request", (r) => asked.push(r.url()));
   await start(page);
-  await reads(page, "clock", "0:3\\d");
+  await reads(page, "clock", "Patrol");
   assert.deepEqual(errors, []);
   assert.deepEqual(asked, []);
 });
@@ -78,7 +79,7 @@ test("keys fly the suit: strafe, rise, boost", async (t) => {
 });
 
 test("pause stops the clock, and losing the window pauses", async (t) => {
-  const { page } = await open(t);
+  const { page } = await open(t, { query: "quality=3&seed=4&mission=1" });
   await start(page);
   await page.keyboard.press("KeyP");
   await page.locator("#resume").waitFor();
@@ -103,6 +104,30 @@ test("resuming at once does not pause again", async (t) => {
   assert.equal(await page.locator("#resume").count(), 0);
 });
 
+test("flying into a beacon gives a briefing, and the player starts the mission", async (t) => {
+  const { page, errors } = await open(t);
+  await start(page);
+  // The first beacon is a little to the right of where the suit starts out looking.
+  const steer = (keys, on) => page.evaluate(([keys, on]) => keys.forEach((code) => dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { code }))), [keys, on]);
+  await page.evaluate(() => dispatchEvent(new MouseEvent("mousemove", { movementX: 176 })));
+  await steer(["KeyW"], true);
+  await page.locator("#accept").waitFor({ timeout: 25000 });
+  await steer(["KeyW"], false);
+  assert.match(await page.locator("#panel").textContent(), /First light.*Goal/s);
+  await page.locator("#decline").click();
+  await reads(page, "clock", "Patrol");
+  assert.deepEqual(errors, []);
+});
+
+test("a mission can be left from the pause screen", async (t) => {
+  const { page } = await open(t, { query: "quality=3&seed=4&mission=2" });
+  await start(page);
+  await reads(page, "goal", "Ring 1 of 12");
+  await page.keyboard.press("KeyP");
+  await page.locator('[data-do="abandon"]').click();
+  await reads(page, "clock", "Patrol");
+});
+
 test("mute and fullscreen toggle", async (t) => {
   const { page } = await open(t);
   await start(page);
@@ -115,7 +140,7 @@ test("mute and fullscreen toggle", async (t) => {
 });
 
 test("the tuning drawer changes the game and reaches the Armory", async (t) => {
-  const { page, errors } = await open(t);
+  const { page, errors } = await open(t, { query: "quality=3&seed=4&mission=1" });
   await start(page);
   await page.keyboard.press("KeyT");
   await page.locator("#s-hoverSpeed").fill("60");
@@ -133,20 +158,16 @@ test("the tuning drawer changes the game and reaches the Armory", async (t) => {
   await page.locator("[data-hold]").first().click();
   assert.equal(await page.locator('[data-hold][aria-pressed="true"]').count(), 1);
   await page.locator("#launch").click();
-  await reads(page, "wave-name", "Wave 2 of 8");
+  await reads(page, "wave-name", "1 of 10 missions");
   await page.keyboard.down("KeyD");
   await reads(page, "speed", "5\\d|60");
   assert.deepEqual(errors, []);
 });
 
 test("a finished run shows results and can start again", async (t) => {
-  const { page } = await open(t, { query: "quality=3&seed=4&wave=7" });
+  const { page } = await open(t, { query: "quality=3&seed=4&mission=10" });
   await start(page);
-  await page.keyboard.press("KeyT");
-  await page.locator("#skip").click();
-  while (await page.locator("[data-pick]").count()) await page.locator("[data-pick]").first().click();
-  await page.locator("#launch").click();
-  await reads(page, "wave-name", "Wave 8 of 8");
+  await reads(page, "wave-name", "The Warden");
   await page.keyboard.press("KeyT");
   await page.locator("#skip").click();
   await page.locator("#again").waitFor();

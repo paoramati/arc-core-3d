@@ -1,7 +1,8 @@
 // Numbers and markers over the flight view.
 import { FLIGHT, WEAPONS } from "../data/tuning.ts";
 import { xpForLevel } from "../data/upgrades.ts";
-import { WAVES } from "../data/waves.ts";
+import { HOLD, KIND_NAMES, MISSIONS } from "../data/missions.ts";
+import { beaconAt, board, current, objective } from "../sim/missions.ts";
 import type { View } from "../render/view.ts";
 import { maxHp } from "../sim/waves.ts";
 import type { Game, GameEvent, V3 } from "../types.ts";
@@ -39,13 +40,18 @@ export function createHud(view: View) {
     el.classList.toggle("off", k < 1);
   };
 
-  const CALLS: Record<string, string> = { roll: "Roll", flip: "Flip", rise: "Rise", comet: "Comet", perfect: "Clean dodge", slam: "Hard landing" };
+  const CALLS: Record<string, string> = { roll: "Roll", flip: "Flip", rise: "Rise", comet: "Comet", perfect: "Clean dodge", slam: "Hard landing", ring: "Got it" };
   function react(events: GameEvent[]) {
     for (const e of events) {
       const call = CALLS[e.type];
       if (call) {
         called = call;
         callTime = 0.9;
+      }
+      // Starting a mission drops whatever WREN was about to say.
+      if (e.type === "wave") {
+        lines.length = 0;
+        lineTime = 0;
       }
       if (e.type === "say") {
         if (e.urgent) lines.length = 0;
@@ -72,11 +78,13 @@ export function createHud(view: View) {
     $("spire").classList.toggle("low", g.spire.hp < g.spire.maxHp * 0.3);
     $("energy").classList.toggle("hot", s.overheated);
     $("energy").classList.toggle("skim", s.skim > 0);
-    const wave = WAVES[g.wave]!;
+    const m = current(g);
     const boss = g.enemies.find((e) => e.kind === "warden");
-    text("wave-name", innerWidth < 640 ? `Wave ${g.wave + 1} of ${WAVES.length}` : `Wave ${g.wave + 1} of ${WAVES.length}: ${wave.name}`);
-    const left = Math.max(0, Math.ceil(wave.length - g.waveTime));
-    text("clock", wave.length ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : boss ? `${Math.ceil((boss.hp / boss.maxHp) * 100)}%` : "...");
+    text("wave-name", m ? m.name : innerWidth < 640 ? `${g.done.length} of ${MISSIONS.length}` : `${g.done.length} of ${MISSIONS.length} missions`);
+    const left = m ? Math.max(0, Math.ceil(m.length - g.waveTime)) : 0;
+    text("clock", !m ? "Patrol" : m.length ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : boss ? `${Math.ceil((boss.hp / boss.maxHp) * 100)}%` : "...");
+    text("goal", m ? objective(g) : "");
+    $("clock").classList.toggle("late", !!m && m.kind !== "defend" && m.length > 0 && left <= 10);
     text("cells", g.wallet);
     text("bonus", g.bonus ? `+${g.bonus} banked` : "");
     text("level", g.level);
@@ -124,6 +132,7 @@ export function createHud(view: View) {
     spin += dt * 1.6;
     const cx = w / 2;
     const cy = h / 2;
+    const m = current(g);
     const lock = g.enemies.find((e) => e.id === g.lock);
 
     // Reticle. It turns amber on armour or a shield that shrugs off shots.
@@ -149,6 +158,17 @@ export function createHud(view: View) {
       c.stroke();
     }
 
+    // Labels carry a dark outline, so they read against sky, windows and beacons alike.
+    const write = (words: string, x: number, y: number) => {
+      const half = c.measureText(words).width / 2 + 6;
+      const at = Math.max(half, Math.min(w - half, x));
+      c.textAlign = "center";
+      c.lineJoin = "round";
+      c.lineWidth = 4;
+      c.strokeStyle = "rgba(14,10,28,.85)";
+      c.strokeText(words, at, y);
+      c.fillText(words, at, y);
+    };
     const edge = (p: V3, colour: string, size: number, label = "") => {
       const s = view.project(p);
       const pad = 34;
@@ -176,8 +196,7 @@ export function createHud(view: View) {
       c.restore();
       if (label) {
         c.fillStyle = colour;
-        c.textAlign = "center";
-        c.fillText(label, x, y + size + 13);
+        write(label, x, y + size + 15);
       }
       return null;
     };
@@ -185,7 +204,8 @@ export function createHud(view: View) {
     c.font = '600 13px "Avenir Next","Segoe UI",Roboto,sans-serif';
     for (const p of g.portals) if (p.kind !== "mite" || g.portals.length < 8) edge(p.pos, "rgba(255,84,104,.55)", 9);
     for (const e of g.enemies) {
-      const on = edge(e.pos, e.state === "aim" || e.state === "charge" ? "#fff" : e.state === "drain" ? "#ffa24a" : RED, e.state === "aim" ? 15 : e.kind === "mite" ? 8 : 11);
+      const wanted = m?.quarry?.kind === e.kind;
+      const on = edge(e.pos, wanted ? "#ffd98a" : e.state === "aim" || e.state === "charge" ? "#fff" : e.state === "drain" ? "#ffa24a" : RED, e.state === "aim" ? 15 : e.kind === "mite" ? 8 : 11);
       if (!on) continue;
       const d = Math.hypot(e.pos.x - view.camera.position.x, e.pos.y - view.camera.position.y, e.pos.z - view.camera.position.z);
       const r = Math.max(10, (e.r * h * 0.75) / Math.max(4, d));
@@ -212,6 +232,14 @@ export function createHud(view: View) {
         c.arc(on.x, on.y, r + 5, 0, 7);
         c.stroke();
       }
+      if (wanted) {
+        c.fillStyle = "#ffd98a";
+        c.beginPath();
+        c.moveTo(on.x, on.y - r - 22);
+        c.lineTo(on.x - 6, on.y - r - 31);
+        c.lineTo(on.x + 6, on.y - r - 31);
+        c.fill();
+      }
       if (e.hp < e.maxHp || e === lock) {
         const bw = Math.max(26, Math.min(120, r * 1.8));
         c.fillStyle = "rgba(14,10,28,.7)";
@@ -221,10 +249,42 @@ export function createHud(view: View) {
       }
     }
 
+    // Where to go next.
+    const place = (p: V3, colour: string, label: string, strong = true) => {
+      const far = Math.hypot(p.x - g.suit.pos.x, p.y - g.suit.pos.y, p.z - g.suit.pos.z);
+      const on = edge(p, colour, strong ? 14 : 9, label);
+      if (!on) return;
+      c.fillStyle = colour;
+      write(label, on.x, on.y - 27);
+      write(`${Math.round(far)} m`, on.x, on.y - 11);
+      c.beginPath();
+      c.moveTo(on.x, on.y + 5);
+      c.lineTo(on.x - 6, on.y - 5);
+      c.lineTo(on.x + 6, on.y - 5);
+      c.fill();
+    };
+    const gold = "#ffd98a";
+    if (g.phase === "patrol")
+      for (const i of board(g)) {
+        const mission = MISSIONS[i]!;
+        place({ ...beaconAt(i), y: 120 }, mission.kind === "boss" ? RED : gold, `${KIND_NAMES[mission.kind]}: ${mission.name}`);
+      }
+    else if (m?.kind === "race" && g.targets[g.reached]) place(g.targets[g.reached]!, gold, "Ring");
+    else if (m?.kind === "relay") {
+      g.targets.slice(g.reached).forEach((p, i) => place({ x: p.x, y: p.y + 6, z: p.z }, gold, "Relay", i === 0));
+      if (g.hold > 0) {
+        c.strokeStyle = gold;
+        c.lineWidth = 6;
+        c.beginPath();
+        c.arc(cx, cy, 46, -Math.PI / 2, -Math.PI / 2 + (g.hold / HOLD) * Math.PI * 2);
+        c.stroke();
+      }
+    }
+
     // The Spire is always findable.
     const away = Math.hypot(g.suit.pos.x, g.suit.pos.z);
     const drained = g.enemies.some((e) => e.state === "drain" || e.kind === "warden");
-    if (away > 60) edge({ x: 0, y: 100, z: 0 }, drained ? "#ffa24a" : "rgba(143,242,255,.8)", 10, drained ? "Spire under attack" : "Spire");
+    if (away > 60 && (drained || g.phase !== "patrol")) edge({ x: 0, y: 100, z: 0 }, drained ? "#ffa24a" : "rgba(143,242,255,.8)", 10, drained ? "Spire under attack" : "Spire");
 
     if (hurt > 0 && from) {
       const s = view.project(from);

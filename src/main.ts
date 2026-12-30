@@ -3,9 +3,9 @@ import { isMuted, mood, play, setMuted, startAudio } from "./audio/sound.ts";
 import { DEFAULT_TUNING, DT } from "./data/tuning.ts";
 import { createView } from "./render/view.ts";
 import { begin, idleInput, newGame, step } from "./sim/game.ts";
-import { pilot, pilotShop } from "./sim/pilot.ts";
-import { WAVES } from "./data/waves.ts";
-import { startWave } from "./sim/waves.ts";
+import { pilot, pilotMenus } from "./sim/pilot.ts";
+import { MISSIONS } from "./data/missions.ts";
+import { startMission } from "./sim/missions.ts";
 import type { Game, Input } from "./types.ts";
 import { createDrawer } from "./ui/drawer.ts";
 import { createHud } from "./ui/hud.ts";
@@ -13,7 +13,7 @@ import { createControls } from "./ui/input.ts";
 import { createPanels, type Screen } from "./ui/panels.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
-// ?seed=7 repeats a run, ?quality=0..3 pins the detail, ?watch lets the autopilot play, ?wave=8 starts later.
+// ?seed=7 repeats a run, ?quality=0..3 pins the detail, ?watch lets the autopilot play, ?mission=10 starts at that mission.
 const query = new URLSearchParams(location.search);
 const number = (key: string) => (query.has(key) ? Number(query.get(key)) : undefined);
 const watching = query.has("watch");
@@ -27,10 +27,8 @@ const freshSeed = () => number("seed") ?? Math.floor(Math.random() * 2 ** 31);
 /** The title screen shows the autopilot fighting a real wave. */
 function demo(): Game {
   const d = newGame(3);
-  begin(d);
   d.tuning.invulnerable = true;
-  d.wave = 2;
-  d.spawnClocks = [0.5, 2, 4];
+  startMission(d, 4);
   return d;
 }
 
@@ -43,8 +41,9 @@ let left = 0; // real time not yet simulated
 const view = createView(canvas, game.city, number("quality"));
 const hud = createHud(view);
 
-const flying = () => playing && !paused && game.phase === "wave";
-const screen = (): Screen => (!playing ? "title" : paused ? "paused" : game.phase === "wave" || game.phase === "title" ? "none" : game.phase);
+const inAir = () => game.phase === "wave" || game.phase === "patrol";
+const flying = () => playing && !paused && inAir();
+const screen = (): Screen => (!playing ? "title" : paused ? "paused" : game.phase === "wave" || game.phase === "patrol" || game.phase === "title" ? "none" : game.phase);
 
 const controls = createControls(canvas, {
   active: flying,
@@ -91,9 +90,13 @@ function start() {
   startAudio();
   game = newGame(freshSeed());
   game.tuning = tuning; // shared with the drawer, so changes apply at once
-  const wave = Math.min(WAVES.length, Math.max(1, number("wave") ?? 1));
-  if (wave > 1) startWave(game, wave - 1);
-  else begin(game);
+  begin(game);
+  const jump = number("mission");
+  if (jump) {
+    const i = Math.min(MISSIONS.length, Math.max(1, jump)) - 1;
+    game.done = MISSIONS.map((_, n) => n).slice(0, MISSIONS[i]!.needs);
+    startMission(game, i);
+  }
   playing = true;
   paused = false;
   left = 0;
@@ -124,7 +127,7 @@ function resume() {
 function afterChoice() {
   report();
   // Skipping a wave from the paused drawer moves on, so it is no longer a pause.
-  if (game.phase !== "wave") paused = false;
+  if (!inAir() || game.phase === "patrol") paused = false;
   if (flying()) {
     controls.release();
     view.reset();
@@ -192,7 +195,7 @@ function loop(now: number) {
   last = now;
   if (real > 0) fps += (1 / real - fps) * 0.06;
   const dt = Math.min(0.1, real);
-  const live = (playing && !paused && game.phase === "wave") || !playing;
+  const live = flying() || !playing;
   if (live) {
     slow = Math.max(0, slow - dt);
     left += dt * (slow > 0 && playing && !still.matches ? 0.3 : 1);
@@ -208,14 +211,14 @@ function loop(now: number) {
     }
     report();
   }
-  if (watching && playing && (game.phase === "levelup" || game.phase === "shop") && (ended += dt) > 1.5) {
+  if (watching && playing && !inAir() && game.phase !== "victory" && game.phase !== "gameover" && (ended += dt) > 1.5) {
     ended = 0;
-    pilotShop(game);
+    pilotMenus(game);
     report();
   }
   const robot = !playing || watching;
   const look = robot ? game.suit : controls.look;
-  const over = game.phase === "gameover" || game.phase === "victory";
+  const over = game.phase === "failed" || game.phase === "gameover" || game.phase === "victory";
   view.draw(game, { yaw: look.yaw, pitch: look.pitch, alpha: live ? left / DT : 1, dt, cinematic: !playing || over, frozen: !live && !over });
   if (playing) {
     if (live) hud.draw(game, dt);

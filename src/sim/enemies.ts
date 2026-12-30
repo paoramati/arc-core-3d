@@ -12,7 +12,7 @@ const REACH = 150; // drones further than this from the suit go for the Spire
 
 export function spawn(g: Game, kind: EnemyKind, pos: V3, slot = 0): Enemy {
   const base = ENEMIES[kind];
-  const hp = base.hp * (kind === "warden" || kind === "pylon" ? 1 : 1 + g.wave * 0.16);
+  const hp = base.hp * (kind === "warden" || kind === "pylon" ? 1 : 1 + g.done.length * 0.14);
   const e: Enemy = {
     id: g.nextId++,
     kind,

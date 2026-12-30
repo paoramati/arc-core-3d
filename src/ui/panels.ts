@@ -1,13 +1,14 @@
 // Title, pause, calibration, Armory and results.
 import { SPIRE_REPAIR } from "../data/tuning.ts";
 import { STATS, WEAPON_INFO, rerollCost } from "../data/upgrades.ts";
-import { WAVES } from "../data/waves.ts";
+import { DOWNED_COST, KIND_NAMES, MISSIONS } from "../data/missions.ts";
+import { abandon, accept, decline, regroup } from "../sim/missions.ts";
 import { buy, choosePick, leaveShop, reroll, toggleLock } from "../sim/armory.ts";
 import type { Game, Offer, StatId, WeaponId } from "../types.ts";
 
 const panel = document.getElementById("panel")!;
 
-export type Screen = "none" | "title" | "paused" | "levelup" | "shop" | "victory" | "gameover";
+export type Screen = "none" | "title" | "paused" | "brief" | "failed" | "levelup" | "shop" | "victory" | "gameover";
 
 export interface PanelHooks {
   game: () => Game;
@@ -63,30 +64,43 @@ export function createPanels(hooks: PanelHooks) {
     const help = touch ? FINGERS : KEYS;
     if (screen === "none") panel.innerHTML = "";
     if (screen === "title")
-      panel.innerHTML = `<div><h1>Arc Core</h1><p>The Hollow come at dusk to drain the Spire. Seven waves, then the thing that sends them. Fly low, fly close, and do not let the city go dark.</p>
+      panel.innerHTML = `<div><h1>Arc Core</h1><p>The Hollow come at dusk to drain the Spire. Fly the city, pick your missions, and find the thing that sends them before the lights go out.</p>
         <div class="row"><button class="go" id="play" type="button" data-do="begin">Engage suit</button></div>${help}</div>`;
     if (screen === "paused")
-      panel.innerHTML = `<div class="sheet" style="max-width:560px"><h2>Paused</h2><div class="row"><button class="go" id="resume" type="button" data-do="resume">Resume</button><button class="soft" type="button" data-do="begin">Restart</button><button class="soft" type="button" data-do="quit">Leave</button></div>${help}${build(g)}</div>`;
+      panel.innerHTML = `<div class="sheet" style="max-width:560px"><h2>Paused</h2><div class="row"><button class="go" id="resume" type="button" data-do="resume">Resume</button>${g.phase === "wave" ? `<button class="soft" type="button" data-do="abandon">Leave mission</button>` : ""}<button class="soft" type="button" data-do="begin">New run</button><button class="soft" type="button" data-do="quit">Title</button></div>${help}${build(g)}</div>`;
     if (screen === "levelup")
       panel.innerHTML = `<div class="sheet"><header><div><h2>Calibrate</h2><p>${g.pendingLevels > 1 ? `${g.pendingLevels} levels to spend` : "One level to spend"}. Pick a stat to raise.</p></div></header>
         <div class="cards picks">${g.picks
           .map((p, i) => `<button class="card ${p.rarity}" type="button" data-pick="${i}"><small>${RARITY[p.rarity]}</small><strong>${STATS[p.stat].name}</strong><span class="big">${amount(p.stat, STATS[p.stat].add[p.rarity])}</span><span>${STATS[p.stat].about}</span></button>`)
           .join("")}</div>${build(g)}</div>`;
+    if (screen === "brief") {
+      const m = MISSIONS[g.mission]!;
+      const goal = { defend: `Hold for ${m.length} seconds. The Spire can lose ${m.allow} power.`, hunt: `Destroy ${m.quarry?.count} in ${m.length} seconds.`, race: `${m.rings?.length} rings in ${m.length} seconds.`, relay: `Restart ${m.pads?.length} relays in ${m.length} seconds.`, boss: "Destroy it." }[m.kind];
+      panel.innerHTML = `<div class="sheet brief ${m.kind}"><div><p class="tag">${KIND_NAMES[m.kind]}</p><h2>${m.name}</h2></div><p class="say">${m.brief}</p>
+        <div class="facts"><span><b>Goal</b>${goal}</span>${m.reward ? `<span><b>Reward</b>${m.reward} cells, then the Armory</span>` : ""}</div>
+        <div class="row"><button class="go" id="accept" type="button" data-do="accept">Start mission</button><button class="soft" id="decline" type="button" data-do="decline">Not now</button></div></div>`;
+    }
+    if (screen === "failed") {
+      const m = MISSIONS[g.mission]!;
+      const wrecked = g.suit.hp <= 0;
+      panel.innerHTML = `<div class="sheet brief"><div><p class="tag">${m.name}</p><h2>Mission failed</h2></div><p class="say">${g.why}${wrecked ? ` Bringing it home cost the Spire ${DOWNED_COST} power.` : ""}</p>
+        <div class="facts"><span><b>Spire</b>${Math.round((g.spire.hp / g.spire.maxHp) * 100)}% power left. If it reaches zero, the run is over.</span></div>
+        <div class="row"><button class="go" id="retry" type="button" data-do="accept">Try again</button><button class="soft" id="regroup" type="button" data-do="regroup">Armory, ${g.wallet} cells</button></div></div>`;
+    }
     if (screen === "shop") {
-      const next = WAVES[g.wave + 1]!;
       const cost = rerollCost(g.rerolls);
-      panel.innerHTML = `<div class="sheet"><header><div><h2>Armory</h2><p>${g.bonus ? `${g.bonus} loose cells banked. They double your next pickups.` : `Wave ${g.wave + 1} held.`}</p></div>
+      panel.innerHTML = `<div class="sheet"><header><div><h2>Armory</h2><p>${g.bonus ? `${g.bonus} loose cells banked. They double your next pickups.` : g.why ? "Regroup, then go again." : `${MISSIONS[g.mission]?.name} complete.${g.early ? ` ${g.early} extra cells for finishing early.` : ""}`}</p></div>
         <div class="wallet"><b id="wallet">${g.wallet}</b> cells</div></header>
         <div class="cards shop">${g.offers.map((o, i) => offerCard(o, i, g.wallet)).join("")}</div>${build(g)}
         <div class="row foot"><button class="soft" type="button" data-do="reroll" ${g.wallet < cost ? "disabled" : ""}>Reroll, ${cost} cells</button>
-        <span class="next"><b>Next: ${next.name}.</b> ${next.brief}</span><button class="go" id="launch" type="button" data-do="launch">Launch</button></div></div>`;
+        <span class="next"><b>${g.done.length} of ${MISSIONS.length} missions done.</b> Next, back to the city to choose another.</span><button class="go" id="launch" type="button" data-do="launch">Fly out</button></div></div>`;
     }
     if (screen === "victory" || screen === "gameover") {
       const won = screen === "victory";
       const t = g.tally;
-      const why = won ? "The Warden is down and Meridian is still lit." : g.spire.hp <= 0 ? "The Spire went dark. Siege drones and Mites drain it whenever you are far away." : `The suit gave out in wave ${g.wave + 1}, ${WAVES[g.wave]!.name}.`;
+      const why = won ? "The Warden is down and Meridian is still lit." : g.spire.hp <= 0 ? "The Spire went dark. Siege drones and Mites drain it whenever you are far away." : "The run is over.";
       panel.innerHTML = `<div class="sheet" style="max-width:720px"><div><h2>${won ? "The lights stay on" : "Meridian is dark"}</h2><p style="margin-top:8px;font-size:18px">${why}</p></div>
-        <div class="results">${[[t.kills, "drones destroyed"], [t.cells, "cells collected"], [`${Math.round(t.skim)} s`, "spent skimming"], [`${Math.round(t.topSpeed)}`, "m/s top speed"], [`${Math.round((g.spire.hp / g.spire.maxHp) * 100)}%`, "Spire power left"]].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join("")}</div>
+        <div class="results">${[[`${g.done.length}`, `of ${MISSIONS.length} missions`], [t.kills, "drones destroyed"], [t.cells, "cells collected"], [`${Math.round(t.skim)} s`, "spent skimming"], [`${Math.round(t.topSpeed)}`, "m/s top speed"], [`${Math.round((g.spire.hp / g.spire.maxHp) * 100)}%`, "Spire power left"]].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join("")}</div>
         ${build(g)}<div class="row"><button class="go" id="again" type="button" data-do="begin">Fly again</button><button class="soft" type="button" data-do="quit">Title</button></div></div>`;
     }
     const target = (was && panel.querySelector<HTMLElement>(was)) || panel.querySelector<HTMLElement>(".go");
@@ -103,6 +117,10 @@ export function createPanels(hooks: PanelHooks) {
     else if (d.hold) toggleLock(g, Number(d.hold));
     else if (d.do === "reroll") reroll(g);
     else if (d.do === "launch") leaveShop(g);
+    else if (d.do === "accept") accept(g);
+    else if (d.do === "decline") decline(g);
+    else if (d.do === "regroup") regroup(g);
+    else if (d.do === "abandon") abandon(g);
     else if (d.do === "begin") return hooks.begin();
     else if (d.do === "resume") return hooks.resume();
     else if (d.do === "quit") return hooks.quit();

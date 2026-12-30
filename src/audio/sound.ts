@@ -229,6 +229,9 @@ export function play(name: SoundName, at: V3, ear: V3, kind?: EnemyKind) {
       tone(110, 24, 0.55, 0.75);
       hiss(900, 60, 0.5, 0.5);
       break;
+    case "ring":
+      [784, 1175, 1568].forEach((p, i) => tone(p, p, 0.24, 0.13, "triangle", i * 0.05));
+      break;
     case "win":
       [392, 523, 659, 784, 1047].forEach((p, i) => tone(p, p, 1.3, 0.14, "triangle", i * 0.14));
       break;
