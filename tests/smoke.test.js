@@ -152,6 +152,8 @@ test("double-tapping starts a move, and a flip turns the view round", async (t) 
   await reads(page, "flow", "Roll");
   await page.waitForTimeout(2000);
   const heading = async () => {
+    // Drop the last reading, so an old one cannot be mistaken for a new one.
+    await page.evaluate(() => (document.getElementById("live").textContent = ""));
     await page.keyboard.press("KeyT");
     await reads(page, "live", "facing");
     const degrees = Number(/facing (\d+)/.exec(await page.locator("#live").textContent())[1]);
