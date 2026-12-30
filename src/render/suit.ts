@@ -9,6 +9,7 @@ import { kestrel } from "./models.ts";
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const { lerp, clamp } = THREE.MathUtils;
 const smooth = (t: number) => t * t * (3 - 2 * t);
+const SCALE = 1.45;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
 interface Jet {
@@ -26,7 +27,7 @@ export function buildSuit() {
   const root = new THREE.Group(); // position and heading
   const body = new THREE.Group(); // pose
   root.add(body);
-  root.scale.setScalar(1.3);
+  root.scale.setScalar(SCALE);
 
   // Three flat steps of light, like a drawn frame.
   const steps = new THREE.DataTexture(new Uint8Array([70, 150, 255]), 3, 1, THREE.RedFormat);
@@ -51,30 +52,34 @@ export function buildSuit() {
     parent.add(g);
     return g;
   };
-  const shape = { shoulder: kestrel.shoulder(), upperArm: kestrel.upperArm(), forearm: kestrel.forearm(), thigh: kestrel.thigh(), shin: kestrel.shin(), blade: kestrel.blade() };
+  const shape = { shoulder: kestrel.shoulder(), upperArm: kestrel.upperArm(), forearm: kestrel.forearm(), thigh: kestrel.thigh(), shin: kestrel.shin(), foot: kestrel.foot() };
+  const open = kestrel.hand(0.1);
+  const fist = kestrel.hand(1);
   const arms = [1, -1].map((side) => {
-    const shoulder = joint(body, shape.shoulder, side * 0.56, 0.68, 0, side < 0);
-    const upper = joint(body, shape.upperArm, side * 0.62, 0.6);
-    return { side, shoulder, upper, fore: joint(upper, shape.forearm, 0, -0.46) };
+    const shoulder = joint(body, shape.shoulder, side * 0.42, 0.7, 0, side < 0);
+    const upper = joint(body, shape.upperArm, side * 0.44, 0.66);
+    const fore = joint(upper, shape.forearm, 0, -0.42, 0, side < 0);
+    const wrist = joint(fore, open, 0, -0.46, 0, side < 0);
+    return { side, shoulder, upper, fore, wrist, hand: wrist.children[0] as THREE.Mesh };
   });
   const legs = [1, -1].map((side) => {
-    const thigh = joint(body, shape.thigh, side * 0.2, -0.42);
-    return { side, thigh, shin: joint(thigh, shape.shin, 0, -0.6) };
+    const thigh = joint(body, shape.thigh, side * 0.125, -0.3);
+    const shin = joint(thigh, shape.shin, 0, -0.57);
+    return { side, thigh, shin, foot: joint(shin, shape.foot, 0, -0.6) };
   });
-  const blades = [1, -1].flatMap((side) => [0, 1].map((i) => ({ side, i, pivot: joint(body, shape.blade, side * 0.16, 0.62 - i * 0.24, 0.46, side < 0) })));
 
   const jet = (on: THREE.Object3D, at: [number, number, number], out: [number, number, number], size: number, idle: number, burst: Jet["burst"] = {}): Jet => ({
     on, at: new THREE.Vector3(...at), out: new THREE.Vector3(...out).normalize(), size, idle, power: 0, burst,
   });
   const jets: Jet[] = [
-    ...legs.map((l) => jet(l.shin, [0, -0.84, 0.05], [0, -1, 0], 1, 0.34, { dash: 1.6, ignite: 2, rise: 1.8, comet: 1.9, flip: 1.4 })),
-    ...legs.map((l) => jet(l.shin, [0, -0.35, 0.24], [0, -0.35, 1], 0.6, 0, { ignite: 1.4, comet: 1.5, flip: 1 })),
-    ...arms.map((a) => jet(a.fore, [0, -0.62, 0.02], [0, -1, 0], 0.72, 0.12, { dash: 1.3, ignite: 1.4, rise: 1.6, brake: 1.4, land: 1 })),
-    ...arms.map((a) => jet(a.shoulder, [a.side * 0.12, 0.02, 0.4], [0, 0, 1], 0.7, 0, { dash: 1, ignite: 1.6, comet: 1.6 })),
-    ...arms.map((a) => jet(a.shoulder, [a.side * 0.36, -0.04, 0], [a.side, 0.1, 0], 0.75, 0, a.side > 0 ? { rollLeft: 1.8 } : { rollRight: 1.8 })),
-    ...[1, -1].map((side) => jet(body, [side * 0.31, 0.1, 0.5], [side * 0.15, -0.8, 0.6], 0.8, 0.1, { ignite: 2, comet: 1.8, rise: 1.4 })),
+    ...legs.map((l) => jet(l.foot, [0, -0.13, 0.03], [0, -1, 0], 0.8, 0.34, { dash: 1.6, ignite: 2, rise: 1.8, comet: 1.9, flip: 1.4 })),
+    ...legs.map((l) => jet(l.shin, [0, -0.38, 0.16], [0, -0.7, 1], 0.45, 0, { ignite: 1.4, comet: 1.5, flip: 1 })),
+    ...arms.map((a) => jet(a.fore, [0, -0.46, 0.07], [0, -1, 0.12], 0.5, 0.12, { dash: 1.3, ignite: 1.4, rise: 1.6, brake: 1.4, land: 1 })),
+    ...arms.map((a) => jet(a.shoulder, [a.side * 0.03, 0.02, 0.19], [0, 0, 1], 0.45, 0, { dash: 1, ignite: 1.6, comet: 1.6 })),
+    ...arms.map((a) => jet(a.shoulder, [a.side * 0.19, 0, 0], [a.side, 0.1, 0], 0.6, 0, a.side > 0 ? { rollLeft: 1.8 } : { rollRight: 1.8 })),
+    ...[1, -1].map((side) => jet(body, [side * 0.19, 0.25, 0.27], [side * 0.12, -0.9, 0.5], 0.65, 0.1, { ignite: 2, comet: 1.8, rise: 1.4 })),
     // The chest fires forwards. It stops you, and it throws you into a flip.
-    ...[1, -1].map((side) => jet(body, [side * 0.22, 0.48, -0.42], [side * 0.22, -0.1, -1], 0.85, 0, { brake: 2, flip: 2, land: 0.8 })),
+    ...[1, -1].map((side) => jet(body, [side * 0.15, 0.54, -0.25], [side * 0.22, -0.1, -1], 0.7, 0, { brake: 2, flip: 2, land: 0.8 })),
   ];
   const cone = new THREE.ConeGeometry(0.17, 1, 8, 1, true).rotateX(Math.PI).translate(0, -0.5, 0);
   const sheath = buildPool(cone, jets.length);
@@ -101,7 +106,9 @@ export function buildSuit() {
     root,
     flames: [sheath.mesh, heart.mesh],
     /** World positions of both hands, for the contrails. */
-    tips: () => arms.map((a) => a.fore.localToWorld(new THREE.Vector3(0, -0.6, 0))),
+    tips: () => arms.map((a) => a.wrist.getWorldPosition(new THREE.Vector3())),
+    /** Where the lasers leave: 1 is the right hand, -1 the left. */
+    palm: (side: 1 | -1) => arms[side > 0 ? 0 : 1]!.wrist.localToWorld(new THREE.Vector3(0, -0.2, 0)),
     /** Where exhaust is leaving right now, and how strongly. */
     exhaust: () =>
       jets.filter((j) => j.power > 0.55).map((j) => ({
@@ -176,18 +183,20 @@ export function buildSuit() {
       root.updateMatrixWorld();
 
       // Which way is the push, seen from the body? Limbs swing so their exhaust opposes it.
-      spin.setFromRotationMatrix(spot.set(0, 0, 0) && body.matrixWorld.clone().setPosition(0, 0, 0).scale(spot.set(1 / 1.3, 1 / 1.3, 1 / 1.3))).invert();
+      spin.setFromRotationMatrix(spot.set(0, 0, 0) && body.matrixWorld.clone().setPosition(0, 0, 0).scale(spot.set(1 / SCALE, 1 / SCALE, 1 / SCALE))).invert();
       local.copy(push).applyQuaternion(spin);
       const force = local.length();
       local.divideScalar(Math.max(force, 1e-3));
       const need = Math.min(1, force / 90);
       const snap = ease(15, dt);
 
-      const firing = g.bolts.length > 0 && s.boltCool > -0.3 && !move;
+      const firing = g.bolts.length > 0 && s.boltCool > -0.3 && !move && !g.lance.on;
+      const beaming = g.lance.on && !move;
       const target = g.enemies.find((e) => e.id === g.lock)?.pos ?? g.aim;
       const toAim = spot.set(target.x - pos.x, target.y - pos.y, target.z - pos.z).normalize().applyQuaternion(spin).clone();
       for (const a of arms) {
         const { side } = a;
+        const aiming = firing || (beaming && side > 0);
         // At rest the arms hang a little out. The harder the push, the more they point against it.
         let x = side * 0.5 * (1 - need * 0.4) - local.x * need * 0.9;
         let y = -1 + (1 - local.y) * need * 0.6;
@@ -201,17 +210,18 @@ export function buildSuit() {
         }
         if (spread) y = lerp(y, 0.5, spread * 0.4);
         if (braking) z = lerp(z, -1.5, braking);
-        if (firing && (g.marks.bolts >= 3 || s.boltSide === side)) {
-          x = toAim.x + side * 0.05;
+        if (aiming) {
+          x = toAim.x + side * 0.03;
           y = toAim.y;
           z = toAim.z;
-          bend = 0.12 + Math.max(0, s.boltCool) * 3.5;
+          bend = beaming ? 0.03 : 0.08 + (g.marks.bolts >= 3 || s.boltSide === side ? Math.max(0, s.boltCool) * 4 : 0);
         }
         if (kneel && side > 0) [x, y, z, bend] = [0.2, -1, -0.35, 0.05]; // one hand down
         if (kneel && side < 0) [x, y, z, bend] = [-0.9, -0.1, 0.5, 0.2];
         point(a.upper, x, y, z, snap);
         a.fore.rotation.x = lerp(a.fore.rotation.x, bend, snap);
-        a.shoulder.rotation.z = lerp(a.shoulder.rotation.z, side * (0.1 + f * 0.24 + spread * 0.5), snap);
+        // Open hands to fly and fire, fists to fight and roll.
+        a.hand.geometry = move || kneel || (s.dashTime > 0 && !aiming) ? fist : open;
       }
       for (const l of legs) {
         const { side } = l;
@@ -236,10 +246,9 @@ export function buildSuit() {
         }
         point(l.thigh, x, y, z, snap);
         l.shin.rotation.x = lerp(l.shin.rotation.x, -bend, snap);
-      }
-      for (const { side, i, pivot } of blades) {
-        const open = lerp(-1.15 - i * 0.2, 0.3 - i * 0.6, Math.max(f, spread, braking));
-        pivot.rotation.set(0, side * lerp(-0.7, -0.25, f), side * (open + pose.strafe * side * 0.15));
+        // Toes point in flight, flex to brake, and lead with the heel in a kick.
+        const flex = kick && side > 0 ? 0.35 : kneel ? 0.2 : braking ? 0.3 : lerp(-0.45, -1.25, Math.max(f, tuck));
+        l.foot.rotation.x = lerp(l.foot.rotation.x, flex, snap);
       }
       root.updateMatrixWorld();
 

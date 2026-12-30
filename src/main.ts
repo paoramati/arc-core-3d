@@ -136,7 +136,7 @@ function afterChoice() {
 /** Hands what just happened to sound, light and the HUD. */
 function report() {
   const events = game.events.splice(0);
-  view.react(events);
+  view.react(events, game.suit.vel);
   for (const e of events) {
     // A moment of slow motion after a clean dodge or a solid hit.
     if (e.type === "perfect") slow = Math.max(slow, 0.3);

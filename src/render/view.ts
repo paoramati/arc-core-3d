@@ -49,7 +49,7 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
     drones[kind] = { body: buildPool(hollow[kind]!.body(), CAPS[kind], hull), glow: buildPool(hollow[kind]!.glow(), CAPS[kind], light) };
     scene.add(drones[kind].body.mesh, drones[kind].glow.mesh);
   }
-  const bolts = buildPool(new THREE.BoxGeometry(0.16, 0.16, 5), 160);
+  const bolts = buildPool(new THREE.BoxGeometry(0.11, 0.11, 8), 160);
   const orbs = buildPool(new THREE.IcosahedronGeometry(0.8, 1), 260);
   const missiles = buildPool(new THREE.ConeGeometry(0.22, 1.3, 5).rotateX(-Math.PI / 2), 40, new THREE.MeshBasicMaterial());
   const cells = buildPool(new THREE.OctahedronGeometry(0.55), 240);
@@ -106,11 +106,14 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
   let smokeClock = 0;
 
   /** Turns simulation events into light. */
-  function react(events: GameEvent[]) {
+  function react(events: GameEvent[], moving: V3 = zero) {
     for (const e of events) {
       if (e.type === "say") continue;
       const p = e.pos;
       switch (e.type) {
+        case "bolt":
+          particles.add(suit.palm(e.size > 0 ? 1 : -1), moving, CYAN, 1.3, 0.06, 0);
+          break;
         case "hit":
           particles.burst(p, 4, 16, CYAN, 0.7, 0.25);
           break;
@@ -386,18 +389,18 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
       }, [1 + t * 1.6, 0.12, 0.3]);
     }
     if (g.lance.on) {
-      const a = g.lance.from;
       const b = g.lance.to;
-      const from = look.set(pos.x, pos.y + 0.5, pos.z).clone();
-      const length = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      const from = suit.palm(1);
+      const length = from.distanceTo(look.set(b.x, b.y, b.z));
       const thick = g.marks.lance >= 2 ? 1.6 : 1;
-      for (const [w, c] of [[0.13, [3, 3.4, 3.6]], [0.34, [0.35, 1.3, 1.7]], [0.8, [0.05, 0.26, 0.38]]] as const) beam.put((o) => {
+      for (const [w, c] of [[0.05, [2, 2.5, 2.7]], [0.12, [0.2, 0.9, 1.2]], [0.26, [0.02, 0.14, 0.2]]] as const) beam.put((o) => {
         o.position.copy(from);
         o.lookAt(b.x, b.y, b.z);
         const k = w * thick * (1 + Math.sin(time * 60) * 0.12);
         o.scale.set(k, k, length);
       }, [...c]);
       if (dt > 0) {
+        particles.add(from, s.vel, CYAN, 0.9, 0.06, 0);
         particles.burst(b, 2, 18, CYAN, 0.8, 0.3);
         shake = Math.max(shake, 0.2);
       }
