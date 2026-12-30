@@ -12,6 +12,10 @@ export interface Controls {
   look: { yaw: number; pitch: number };
   release(): void;
   capture(): void;
+  /** Lets go of the mouse on purpose, which is not the same as losing it. */
+  free(): void;
+  /** Points the view, cancelling any swing. */
+  face(yaw: number): void;
   /** Swings the view round over a moment, for flips. */
   swing(angle: number): void;
   touch: boolean;
@@ -41,7 +45,6 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     keys.clear();
     lookers.clear();
     Object.assign(press, { dash: false, missile: false, move: null });
-    swinging = 0;
     Object.assign(mouse, { fire: false, lance: false });
     Object.assign(held, { lance: false, up: false, down: false });
     Object.assign(stick, { id: -1, mx: 0, my: 0, boost: false });
@@ -191,6 +194,15 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     look,
     touch: matchMedia("(pointer: coarse)").matches,
     release: letGo,
+    free() {
+      // The browser confirms this late. Forget the lock now, or a quick resume would look like losing the mouse and pause again.
+      locked = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+    },
+    face(yaw) {
+      swinging = 0;
+      Object.assign(look, { yaw, pitch: 0 });
+    },
     swing: (angle) => void (swinging += angle),
     capture() {
       if (api.touch || document.pointerLockElement === view) return;

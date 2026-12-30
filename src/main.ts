@@ -84,7 +84,7 @@ function refresh() {
   $("b-mute").classList.toggle("muted", isMuted());
   for (const id of ["flight", "chips"]) $(id).hidden = now !== "none";
   panels.draw(now, controls.touch);
-  if (now !== "none" && document.pointerLockElement) document.exitPointerLock();
+  if (now !== "none") controls.free();
 }
 
 function start() {
@@ -98,7 +98,7 @@ function start() {
   paused = false;
   left = 0;
   auto = { ...idleInput(), yaw: game.suit.yaw };
-  Object.assign(controls.look, { yaw: game.suit.yaw, pitch: 0 });
+  controls.face(game.suit.yaw);
   controls.release();
   view.reset();
   hud.clear();

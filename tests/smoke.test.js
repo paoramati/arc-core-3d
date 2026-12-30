@@ -12,7 +12,8 @@ before(async () => {
   server = await preview({ preview: { port: 4173 } });
   url = server.resolvedUrls.local[0];
   browser = await chromium.launch({
-    channel: process.env.CI ? "chrome" : undefined,
+    // The full browser, not the cut-down headless one: pointer lock behaves differently there.
+    channel: process.env.CI ? "chrome" : "chromium",
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
   });
 });
@@ -88,6 +89,18 @@ test("pause stops the clock, and losing the window pauses", async (t) => {
   await page.locator("#resume").waitFor({ state: "detached" });
   await page.evaluate(() => dispatchEvent(new Event("blur")));
   await page.locator("#resume").waitFor();
+});
+
+test("resuming at once does not pause again", async (t) => {
+  const { page } = await open(t);
+  await start(page);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP" }));
+    document.getElementById("resume").click();
+  });
+  await page.waitForTimeout(1000);
+  assert.equal(await page.locator("#resume").count(), 0);
 });
 
 test("mute and fullscreen toggle", async (t) => {
