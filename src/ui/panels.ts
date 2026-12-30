@@ -18,8 +18,8 @@ export interface PanelHooks {
   changed: () => void;
 }
 
-const KEYS = `<div class="keys"><span><kbd>WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim and fire</span><span><kbd>Space</kbd><kbd>C</kbd>Up, down</span><span><kbd>Shift</kbd>Tap to dash, hold to boost</span><span><kbd>E</kbd>Lance</span><span><kbd>Q</kbd>Missiles</span></div>`;
-const FINGERS = `<div class="keys"><span>Left thumb flies. Push past the ring to boost.</span><span>Right thumb aims. Bolts fire by themselves.</span></div>`;
+const KEYS = `<div class="keys"><span><kbd>WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim and fire</span><span><kbd>Space</kbd><kbd>C</kbd>Up, down</span><span><kbd>Shift</kbd>Tap to dash, hold to boost</span><span><kbd>E</kbd>Lance</span><span><kbd>Q</kbd>Missiles</span><span><kbd>A</kbd><kbd>A</kbd> or <kbd>D</kbd><kbd>D</kbd> Roll</span><span><kbd>S</kbd><kbd>S</kbd>Flip round</span><span><kbd>R</kbd>Comet strike, or climb</span></div>`;
+const FINGERS = `<div class="keys"><span>Left thumb flies. Push past the ring to boost.</span><span>Right thumb aims. Bolts fire by themselves.</span><span>Flick it sideways to roll, down to flip round, up to strike.</span></div>`;
 
 const amount = (stat: StatId, n: number) => `+${n}${STATS[stat].unit}`;
 const RARITY = { common: "Common", rare: "Rare", prime: "Prime" };

@@ -194,6 +194,41 @@ export function play(name: SoundName, at: V3, ear: V3, kind?: EnemyKind) {
     case "pylons":
       tone(70, 380, 0.7, 0.3, "sawtooth");
       break;
+    case "ignite":
+      tone(75, 42, 0.42, 0.5);
+      hiss(280, 3200, 0.4, 0.42, "bandpass");
+      break;
+    case "roll":
+      for (let i = 0; i < 2; i++) hiss(900, 3400, 0.13, 0.24, "bandpass", i * 0.1);
+      break;
+    case "flip":
+      hiss(3600, 500, 0.4, 0.32, "bandpass");
+      tone(95, 160, 0.34, 0.24);
+      break;
+    case "rise":
+      hiss(350, 5200, 0.42, 0.36, "bandpass");
+      tone(70, 190, 0.4, 0.34);
+      break;
+    case "comet":
+      hiss(500, 6800, 0.5, 0.4, "bandpass");
+      tone(150, 560, 0.4, 0.13, "sawtooth");
+      break;
+    case "strike":
+      tone(190, 28, 0.4, 0.7);
+      hiss(4200, 120, 0.34, 0.5);
+      tone(1700, 700, 0.09, 0.14, "square");
+      break;
+    case "deflect":
+      tone(1900, 2700, 0.12, 0.16, "triangle");
+      break;
+    case "perfect":
+      tone(1320, 1320, 0.3, 0.12, "triangle");
+      tone(1980, 1980, 0.36, 0.1, "triangle", 0.05);
+      break;
+    case "slam":
+      tone(110, 24, 0.55, 0.75);
+      hiss(900, 60, 0.5, 0.5);
+      break;
     case "win":
       [392, 523, 659, 784, 1047].forEach((p, i) => tone(p, p, 1.3, 0.14, "triangle", i * 0.14));
       break;

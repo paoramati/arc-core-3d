@@ -140,6 +140,63 @@ test("a finished run shows results and can start again", async (t) => {
   assert.match(await page.locator("#panel h2").textContent(), /lights stay on/);
 });
 
+test("double-tapping starts a move, and a flip turns the view round", async (t) => {
+  const { page, errors } = await open(t);
+  await start(page);
+  // Sent from inside the page, because a slow test machine cannot time a real double-tap.
+  const twice = (code) =>
+    page.evaluate((code) => {
+      for (const type of ["keydown", "keyup", "keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { code }));
+    }, code);
+  await twice("KeyD");
+  await reads(page, "flow", "Roll");
+  await page.waitForTimeout(2000);
+  const heading = async () => {
+    await page.keyboard.press("KeyT");
+    await reads(page, "live", "facing");
+    const degrees = Number(/facing (\d+)/.exec(await page.locator("#live").textContent())[1]);
+    await page.keyboard.press("KeyT");
+    await page.locator("#resume").click();
+    await page.locator("#resume").waitFor({ state: "detached" });
+    return degrees;
+  };
+  const before = await heading();
+  await twice("KeyS");
+  await reads(page, "flow", "Flip");
+  await page.waitForTimeout(1500);
+  const turned = Math.abs((((await heading()) - before + 540) % 360) - 180);
+  // Reaching for the Resume button moves the mouse, which also turns the view a little.
+  assert.ok(turned > 90, `turned ${turned} degrees`);
+  assert.deepEqual(errors, []);
+});
+
+test("a flick on a phone is a move, a slow drag is only aiming", async (t) => {
+  const { page } = await open(t, { phone: true });
+  await page.locator("#play").tap();
+  await page.locator("#t-lance").waitFor();
+  // Sent from inside the page, because a slow test machine cannot time a real flick.
+  const drag = (dx, dy, time) =>
+    page.evaluate(([dx, dy, time]) => {
+      const view = document.getElementById("view");
+      const send = (type, x, y, at) => {
+        const e = new PointerEvent(type, { pointerId: 9, pointerType: "touch", clientX: x, clientY: y, bubbles: true, cancelable: true });
+        Object.defineProperty(e, "timeStamp", { value: at });
+        view.dispatchEvent(e);
+      };
+      send("pointerdown", 280, 380, 1000);
+      send("pointermove", 280 + dx, 380 + dy, 1000 + time);
+      send("pointerup", 280 + dx, 380 + dy, 1000 + time);
+    }, [dx, dy, time]);
+  await drag(90, 10, 600);
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator("#flow").isVisible(), false);
+  await drag(-90, 10, 90);
+  await reads(page, "flow", "Roll");
+  await page.waitForTimeout(2500);
+  await drag(5, 90, 90);
+  await reads(page, "flow", "Flip");
+});
+
 test("a phone can fly, boost, aim and fire with two thumbs", async (t) => {
   const { page, errors } = await open(t, { phone: true });
   await page.locator("#play").tap();

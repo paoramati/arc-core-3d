@@ -15,8 +15,8 @@ export const DEFAULT_TUNING: Tuning = {
 // TWEAK ME: how the suit handles.
 export const FLIGHT = {
   radius: 1.6,
-  hoverGrip: 5.5, // how fast velocity catches up with the stick
-  boostGrip: 2.8,
+  hoverGrip: 4.4, // how fast velocity catches up with the stick
+  boostGrip: 3,
   dashSpeed: 112,
   dashTime: 0.2,
   dashCooldown: 1.6,
@@ -41,6 +41,28 @@ export const WEAPONS = {
   missileSplash: 7,
   missileCooldown: 7,
   missileSpeed: 95,
+};
+
+// TWEAK ME: acrobatics. Lengths in seconds, speeds in metres a second.
+export const MOVES = {
+  roll: { length: 0.44, speed: 58, invuln: 0.3 },
+  flip: { length: 0.52, speed: 74, invuln: 0.34 },
+  rise: { length: 0.46, speed: 84, invuln: 0.22 },
+  comet: { length: 0.75, speed: 135, invuln: 0.1 },
+  cooldown: 0.45, // rest between two moves
+  repeatRest: 0.6, // added when you repeat the same one
+  cometRange: 85,
+  cometDamage: 60,
+  deflectRadius: 7,
+  deflectDamage: 16,
+  perfectEnergy: 14,
+  flowMax: 5,
+  flowTime: 4,
+  flowDamage: 0.06, // extra damage for each level of flow
+  slamSpeed: 34, // hit a flat surface faster than this to land hard
+  slamRadius: 14,
+  slamDamage: 30,
+  ignite: 15, // the kick when boost lights
 };
 
 export const SUIT_HP = 100;

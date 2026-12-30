@@ -30,6 +30,8 @@ export function createHud(view: View) {
   let from: V3 | null = null;
   let hitMark = 0;
   let spin = 0;
+  let called = "";
+  let callTime = 0;
 
   const ready = (id: string, k: number) => {
     const el = $(id);
@@ -37,8 +39,14 @@ export function createHud(view: View) {
     el.classList.toggle("off", k < 1);
   };
 
+  const CALLS: Record<string, string> = { roll: "Roll", flip: "Flip", rise: "Rise", comet: "Comet", perfect: "Clean dodge", slam: "Hard landing" };
   function react(events: GameEvent[]) {
     for (const e of events) {
+      const call = CALLS[e.type];
+      if (call) {
+        called = call;
+        callTime = 0.9;
+      }
       if (e.type === "say") {
         if (e.urgent) lines.length = 0;
         if (e.urgent) lineTime = 0;
@@ -80,6 +88,10 @@ export function createHud(view: View) {
     for (const [id, k] of [["c-dash", dash], ["t-dash", dash], ["c-missile", missile], ["t-missile", missile], ["c-lance", s.overheated ? s.energy / 200 : s.energy / 100], ["t-lance", s.energy / 100]] as const) ready(id, k);
     $("c-lance").classList.toggle("off", s.overheated);
 
+    callTime -= dt;
+    $("flow").hidden = callTime <= 0 && s.flow < 1;
+    text("flow", `${callTime > 0 ? called : "Flow"}${s.flow ? ` ×${s.flow}` : ""}`);
+    ready("c-move", s.moveCool > 0 ? Math.max(0, 1 - s.moveCool) : 1);
     // WREN speaks one line at a time.
     lineTime -= dt;
     if (lineTime <= 0) {

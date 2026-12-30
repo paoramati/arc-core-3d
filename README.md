@@ -19,12 +19,15 @@ node dev.js      # then open the address it prints
 | Look | Mouse | Right thumb |
 | Up, down | Space, C | Buttons |
 | Boost, dash | Hold Shift, tap Shift | Push the stick past its ring, Dash button |
+| Roll | Double-tap A or D | Flick sideways with the right thumb |
+| Flip round | Double-tap S | Flick down |
+| Comet strike, or climb | R, or double-tap W. Double-tap Space to climb | Flick up |
 | Bolts | Left mouse | Automatic when locked |
 | Lance | Right mouse or E | Hold the button, drag to aim |
 | Missiles | Q | Button |
 | Pause, mute, fullscreen, tuning | P, M, F, T | Buttons |
 
-Things worth knowing: boosting close to a tower recharges the core. Interceptors that hit a building are stunned. The core on your back is your energy gauge.
+Things worth knowing: mixing moves builds flow, which raises damage. Rolls bat orbs back. A comet that kills readies the next one. boosting close to a tower recharges the core. Interceptors that hit a building are stunned. The core on your back is your energy gauge.
 
 ## Playtesting
 
