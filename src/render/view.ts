@@ -9,7 +9,7 @@ import { HOLD, MISSIONS } from "../data/missions.ts";
 import { beaconAt, board, current } from "../sim/missions.ts";
 import { eyePosition } from "../sim/flight.ts";
 import type { EnemyKind, Game, GameEvent, V3 } from "../types.ts";
-import { SUN, buildGround, buildSky, buildSpire, buildTowers, haze, shared } from "./city.ts";
+import { SUN, buildGround, buildReflections, buildSky, buildSpire, buildTowers, haze, shared } from "./city.ts";
 import { CYAN, DANGER, EMBER, SMOKE, WHITE, buildMotes, buildParticles, buildPool, buildRings, buildTrail } from "./effects.ts";
 import { hollow } from "./models.ts";
 import { buildSuit } from "./suit.ts";
@@ -41,7 +41,7 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
   rim.position.set(0.6, 0.5, 0.7);
   scene.add(sun, rim, buildSky(), buildGround(), buildTowers(city));
   const spire = buildSpire();
-  const suit = buildSuit();
+  const suit = buildSuit(buildReflections(renderer));
   scene.add(spire.group, suit.root, ...suit.flames);
 
   const drones = {} as Record<EnemyKind, { body: ReturnType<typeof buildPool>; glow: ReturnType<typeof buildPool> }>;
@@ -218,6 +218,11 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
           rings.add(p, 15, 0.4, WHITE, true);
           particles.burst(p, 36, 24, SMOKE, 3, 0.9);
           shake = Math.max(shake, 0.7);
+          break;
+        case "bump":
+          particles.burst(p, 10 + e.size * 0.25, 10 + e.size * 0.25, EMBER, 0.5, 0.45);
+          rings.add(p, 5 + e.size * 0.08, 0.3, WHITE);
+          shake = Math.max(shake, Math.min(0.85, 0.25 + e.size / 120));
           break;
         case "win":
           for (let i = 0; i < 5; i++) rings.add({ x: 0, y: 30 + i * 40, z: 0 }, 160, 1.6 + i * 0.3, CYAN, true);

@@ -5,7 +5,7 @@ import { castRay, collide, nearestWall } from "./city.ts";
 import { emit } from "./events.ts";
 import { runMove, startMove } from "./moves.ts";
 import { blast } from "./weapons.ts";
-import { add, advance, clamp, copy, forward, len, mix, norm, rightOf, scale, v } from "./vec.ts";
+import { add, advance, clamp, copy, dot, forward, len, mix, norm, rightOf, scale, sub, v } from "./vec.ts";
 
 /** Where the camera wants to be, before walls get in the way. Aiming uses it too, so shots go where the reticle points. */
 export function eyePosition(g: Game, pos = g.suit.pos, yaw = g.suit.yaw, pitch = g.suit.pitch): V3 {
@@ -26,6 +26,29 @@ function moveDirection(input: Input): V3 {
   return l > 1 ? scale(m, Math.max(flat, 1) / l) : m;
 }
 
+/** Hover: the jets can only push so hard, so stopping from full speed takes a moment. */
+function hold(vel: V3, want: V3): V3 {
+  const change = scale(sub(want, vel), 1 - Math.exp(-FLIGHT.hoverGrip * DT));
+  const most = FLIGHT.thrust * DT;
+  const size = len(change);
+  return add(vel, change, size > most ? most / size : 1);
+}
+
+/** Boost: speed is momentum. The path swings round to where you look, and speed is won and lost separately. */
+function carve(vel: V3, want: V3, most: number): V3 {
+  const speed = len(vel);
+  const top = len(want);
+  const to = norm(want);
+  const along = speed > 1 ? dot(vel, to) / speed : 0;
+  // Slow, or facing well away: push straight towards it.
+  if (speed < 12 || top < 12 || along < 0.2) return mix(vel, want, 1 - Math.exp(-FLIGHT.boostGrip * DT));
+  const path = norm(mix(scale(vel, 1 / speed), to, 1 - Math.exp(-FLIGHT.carve * DT)));
+  // Only speed a dive could have given you lasts. The rest of a dash goes at once.
+  const rate = speed > top && speed < most ? FLIGHT.coast : FLIGHT.boostGrip;
+  const next = speed + (top - speed) * (1 - Math.exp(-rate * DT));
+  return scale(path, next * (1 - (1 - along) * FLIGHT.carveCost * DT));
+}
+
 export function fly(g: Game, input: Input) {
   const s = g.suit;
   s.prev = copy(s.pos);
@@ -38,6 +61,7 @@ export function fly(g: Game, input: Input) {
   s.evade = Math.max(0, s.evade - DT);
   s.moveCool = Math.max(0, s.moveCool - DT);
   s.landed = Math.max(0, s.landed - DT);
+  s.bumped = Math.max(0, s.bumped - DT);
   s.flowTime -= DT;
   if (s.flowTime <= 0) s.flow = 0;
 
@@ -53,9 +77,9 @@ export function fly(g: Game, input: Input) {
     emit(g, "dash", s.pos);
   }
 
-  const before = s.mode;
+  const was = s.mode;
   s.mode = input.boost && s.dashTime <= 0 && !s.move ? "boost" : "hover";
-  if (s.mode === "boost" && before === "hover" && s.dashCool < FLIGHT.dashCooldown - 0.5) {
+  if (s.mode === "boost" && was === "hover" && s.dashCool < FLIGHT.dashCooldown - 0.5) {
     // Lighting the boosters kicks. A tap that dashed has already had its kick.
     s.vel = add(s.vel, look, MOVES.ignite);
     emit(g, "ignite", s.pos);
@@ -65,21 +89,17 @@ export function fly(g: Game, input: Input) {
   else if (s.dashTime > 0) {
     s.vel = scale(s.dashDir, FLIGHT.dashSpeed);
   } else {
-    let want: V3;
-    let grip: number;
-    if (s.mode === "boost") {
-      want = scale(norm(add(look, rightOf(input.yaw), input.moveX * 0.35)), g.tuning.boostSpeed * pace);
-      want.y += input.rise * 16;
-      grip = FLIGHT.boostGrip;
-    } else {
-      want = scale(move, g.tuning.hoverSpeed * pace);
-      grip = FLIGHT.hoverGrip;
-    }
+    const boosting = s.mode === "boost";
+    // Weight helps on the way down and costs on the way up.
+    const slope = look.y < 0 ? -look.y * FLIGHT.dive : -look.y * FLIGHT.climb;
+    const want = boosting ? scale(norm(add(look, rightOf(input.yaw), input.moveX * 0.35)), g.tuning.boostSpeed * pace * (1 + slope)) : scale(move, g.tuning.hoverSpeed * pace);
+    if (boosting) want.y += input.rise * 16;
     holdInAirspace(g, want);
-    s.vel = mix(s.vel, want, 1 - Math.exp(-grip * DT));
+    s.vel = boosting ? carve(s.vel, want, g.tuning.boostSpeed * pace * (1 + FLIGHT.dive)) : hold(s.vel, want);
   }
   advance(s.pos, s.vel, DT);
   const falling = s.vel.y;
+  const before = copy(s.vel);
   collide(g.city, s.pos, s.vel, FLIGHT.radius);
   if (falling < -MOVES.slamSpeed && s.vel.y > falling * 0.3 && s.landed <= 0) {
     // Come down hard on a roof or a street and the ground knows about it.
@@ -87,6 +107,17 @@ export function fly(g: Game, input: Input) {
     s.vel = scale(s.vel, 0.25);
     blast(g, s.pos, MOVES.slamRadius, MOVES.slamDamage);
     emit(g, "slam", v(s.pos.x, s.pos.y - FLIGHT.radius, s.pos.z));
+  } else if (s.bumped <= 0) {
+    // A glancing hit slides. Head-on at speed, the suit bounces off.
+    const lost = sub(before, s.vel);
+    const hit = len(lost);
+    if (hit > FLIGHT.bumpSpeed && hit > len(before) * 0.75) {
+      const into = scale(lost, 1 / hit);
+      s.bumped = 0.4;
+      s.dashTime = 0;
+      if (!s.move) s.vel = add(s.vel, into, -hit * FLIGHT.bounce);
+      emit(g, "bump", add(s.pos, into, FLIGHT.radius), hit);
+    }
   }
 
   const speed = len(s.vel);

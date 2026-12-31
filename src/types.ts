@@ -69,6 +69,8 @@ export interface Suit {
   flow: number;
   flowTime: number;
   landed: number;
+  /** Time left before another wall hit counts. */
+  bumped: number;
   sinceHurt: number;
 }
 
@@ -145,7 +147,7 @@ export interface Tuning {
   invulnerable: boolean;
 }
 
-export type SoundName = "bolt" | "missile" | "dash" | "hit" | "armour" | "shield" | "kill" | "boom" | "cell" | "hurt" | "evade" | "portal" | "aim" | "charge" | "orb" | "spire" | "overheat" | "level" | "buy" | "deny" | "wave" | "win" | "lose" | "crash" | "pylons" | "roll" | "flip" | "rise" | "comet" | "strike" | "deflect" | "perfect" | "ignite" | "slam" | "ring";
+export type SoundName = "bolt" | "missile" | "dash" | "hit" | "armour" | "shield" | "kill" | "boom" | "cell" | "hurt" | "evade" | "portal" | "aim" | "charge" | "orb" | "spire" | "overheat" | "level" | "buy" | "deny" | "wave" | "win" | "lose" | "crash" | "pylons" | "roll" | "flip" | "rise" | "comet" | "strike" | "deflect" | "perfect" | "ignite" | "slam" | "bump" | "ring";
 
 export type GameEvent =
   | { type: SoundName; pos: V3; size: number; kind?: EnemyKind }

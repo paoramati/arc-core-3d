@@ -45,6 +45,7 @@ export function hurtSuit(g: Game, amount: number, from: V3) {
   s.hp -= amount;
   s.sinceHurt = 0;
   s.invuln = 0.12;
+  if (!s.move) s.vel = add(s.vel, norm(sub(s.pos, from)), amount * FLIGHT.knock);
   g.tally.hits++;
   emit(g, "hurt", from, amount);
   if (s.hp > 0 && s.hp < 30 + g.stats.hull * 0.3 && s.hp + amount >= 30 + g.stats.hull * 0.3) say(g, "Integrity critical. Break away.", true);

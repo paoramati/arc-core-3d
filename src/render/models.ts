@@ -1,6 +1,7 @@
 // Every model, built from simple solids. Models face -Z.
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
 type Triple = [number, number, number];
 interface Part {
@@ -16,34 +17,10 @@ const cone = (r: number, h: number, sides: number, top = 0) => new THREE.Cylinde
 const gem = (r: number) => new THREE.OctahedronGeometry(r);
 const hoop = (r: number, tube: number, sides: number) => new THREE.TorusGeometry(r, tube, 4, sides);
 
-/** A thin shell turned inside out. Only its far side shows, which reads as an inked edge. */
-function shell(g: THREE.BufferGeometry, width: number, ink: THREE.Color) {
-  const pos = g.getAttribute("position");
-  const normal = g.getAttribute("normal");
-  const sum = new Map<string, THREE.Vector3>();
-  const key = (i: number) => `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
-  for (let i = 0; i < pos.count; i++) {
-    const n = sum.get(key(i)) ?? new THREE.Vector3();
-    sum.set(key(i), n.add(new THREE.Vector3().fromBufferAttribute(normal, i)));
-  }
-  const out = g.clone();
-  const p = out.getAttribute("position");
-  const n = out.getAttribute("normal");
-  const c = out.getAttribute("color");
-  for (let i = 0; i < pos.count; i += 3)
-    [0, 2, 1].forEach((from, to) => {
-      const away = sum.get(key(i + from))!.clone().normalize();
-      p.setXYZ(i + to, pos.getX(i + from) + away.x * width, pos.getY(i + from) + away.y * width, pos.getZ(i + from) + away.z * width);
-      n.setXYZ(i + to, -away.x, -away.y, -away.z);
-      c.setXYZ(i + to, ink.r, ink.g, ink.b);
-    });
-  return out;
-}
-
-/** Merges parts into one mesh with colours baked in, so a model costs one draw call, outline included. */
-export function assemble(parts: Part[], outline = 0, ink = 0x000000): THREE.BufferGeometry {
-  const all = parts.flatMap(({ geo, colour, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1] }) => {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+/** Merges parts into one mesh with colours baked in, so a model costs one draw call. `smooth` rounds off all but the sharp edges. */
+export function assemble(parts: Part[], smooth = false): THREE.BufferGeometry {
+  const all = parts.map(({ geo, colour, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1] }) => {
+    let g = geo.index ? geo.toNonIndexed() : geo.clone();
     g.applyMatrix4(
       new THREE.Matrix4().compose(
         new THREE.Vector3(...at),
@@ -52,13 +29,14 @@ export function assemble(parts: Part[], outline = 0, ink = 0x000000): THREE.Buff
       ),
     );
     g.deleteAttribute("uv");
-    g.computeVertexNormals();
+    if (smooth) g = toCreasedNormals(g, 0.7);
+    else g.computeVertexNormals();
     const c = new THREE.Color(colour);
     const count = g.getAttribute("position").count;
     const data = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) data.set([c.r, c.g, c.b], i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(data, 3));
-    return outline ? [g, shell(g, outline, new THREE.Color(ink))] : [g];
+    return g;
   });
   return mergeGeometries(all);
 }
@@ -71,113 +49,283 @@ const both = (parts: Part[]): Part[] =>
     return [p, { ...p, at: [-x, y, z] as Triple, turn: [a, -b, -c] as Triple }];
   });
 
-const BLACK = 0x2a2c36;
-const COAL = 0x14151c;
-const ORANGE = 0xff6a13;
-const STEEL = 0x5b606e;
-const INK = 0x050508;
-const EDGE = 0.016;
-const ink = (parts: Part[]) => assemble(parts, EDGE, INK);
+/** One slice through a limb or the body: height, half width, half depth, then how far it sits forward or back, and how square it is. */
+type Slice = [y: number, x: number, z: number, back?: number, square?: number];
 
-/** The Kestrel: close-fitting black plate, orange seams. The core sits on the spine, where the player can always see it. */
+/**
+ * A smooth skin over a stack of slices. With `from` and `to` (angles, 0 is the front, a quarter turn is the right)
+ * and `thick`, it is a curved plate that wraps part of the way round, floating `gap` above the skin.
+ */
+function loft(slices: Slice[], { from = 0, to = Math.PI * 2, gap = 0, thick = 0, around = 20, fine = 3 } = {}): THREE.BufferGeometry {
+  const at = (row: number, k: number) => {
+    const s = (i: number) => slices[Math.max(0, Math.min(slices.length - 1, i))]![k] ?? (k === 4 ? 2 : 0);
+    const i = Math.min(slices.length - 2, Math.floor(row));
+    const t = row - i;
+    if (!k) return s(i) + (s(i + 1) - s(i)) * t;
+    const [a, b, c, d] = [s(i - 1), s(i), s(i + 1), s(i + 2)];
+    return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  };
+  const whole = !thick;
+  const rows = (slices.length - 1) * fine;
+  const cols = whole ? around : Math.max(3, Math.ceil(((to - from) / (Math.PI * 2)) * around * 1.4));
+  const point = (r: number, c: number, out: number) => {
+    const row = r / fine;
+    const a = from + ((to - from) * c) / cols;
+    const e = 2 / at(row, 4);
+    const [sin, cos] = [Math.sin(a), Math.cos(a)];
+    return [Math.sign(sin) * Math.abs(sin) ** e * (at(row, 1) + out), at(row, 0), at(row, 3) - Math.sign(cos) * Math.abs(cos) ** e * (at(row, 2) + out)];
+  };
+  const tris: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => tris.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const outer = gap + thick;
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      quad(point(r, c, outer), point(r + 1, c, outer), point(r + 1, c + 1, outer), point(r, c + 1, outer));
+      if (!whole) quad(point(r, c + 1, gap), point(r + 1, c + 1, gap), point(r + 1, c, gap), point(r, c, gap));
+    }
+  for (let c = 0; c < cols; c++)
+    for (const r of [0, rows]) {
+      const [a, b] = r ? [c, c + 1] : [c + 1, c];
+      if (whole) tris.push(...point(r, a, outer), 0, at(r / fine, 0), at(r / fine, 3), ...point(r, b, outer));
+      else quad(point(r, a, outer), point(r, a, gap), point(r, b, gap), point(r, b, outer));
+    }
+  if (!whole)
+    for (let r = 0; r < rows; r++)
+      for (const c of [0, cols]) {
+        const [a, b] = c ? [r, r + 1] : [r + 1, r];
+        quad(point(a, c, outer), point(b, c, outer), point(b, c, gap), point(a, c, gap));
+      }
+  const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(tris, 3));
+  // Slices may be listed top down or bottom up. Either way the outside must face out.
+  return slices[0]![0] < slices[slices.length - 1]![0] ? geo : flipFaces(geo);
+}
+
+function flipFaces(geo: THREE.BufferGeometry) {
+  for (const { array, itemSize } of Object.values(geo.attributes) as THREE.BufferAttribute[])
+    for (let i = 0; i < array.length; i += itemSize * 3)
+      for (let k = 0; k < itemSize; k++) [array[i + k], array[i + itemSize + k]] = [array[i + itemSize + k]!, array[i + k]!];
+  return geo;
+}
+
+/** The left-hand version of a right-hand part. */
+function mirror(geo: THREE.BufferGeometry) {
+  const g = geo.clone();
+  for (const name of ["position", "normal"]) {
+    const a = g.getAttribute(name);
+    for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i));
+  }
+  return flipFaces(g);
+}
+
+const slab = (x: number, y: number, z: number, r = 0.02) => new RoundedBoxGeometry(x, y, z, 2, r);
+const ball = (r: number) => new THREE.SphereGeometry(r, 18, 12);
+const forge = (parts: Part[]) => assemble(parts, true);
+/** Parts on the centre line, plus right-hand parts and their mirror image. */
+const pair = (middle: Part[], right: Part[]) => {
+  const side = forge(right);
+  return mergeGeometries([forge(middle), side, mirror(side)]);
+};
+/** The right-hand part for side 1, the left-hand one for side -1. */
+const handed = (geo: THREE.BufferGeometry, side: number) => (side > 0 ? geo : mirror(geo));
+
+// The shader reads brightness as finish: dark is satin undersuit, mid is brushed plate, bright is polished.
+const SUIT = 0x0d0e12;
+const PLATING = 0x858c9c;
+const DEEP = 0x434857;
+const COPPER = 0xff6a13;
+const POLISH = 0xa4acba;
+
+const BODY: Slice[] = [
+  [0.93, 0.095, 0.1], [0.86, 0.13, 0.12], [0.79, 0.29, 0.175, 0, 2.4], [0.66, 0.37, 0.225, 0, 3], [0.48, 0.345, 0.225, 0, 2.9],
+  [0.28, 0.265, 0.18, 0, 2.5], [0.1, 0.205, 0.15], [-0.04, 0.21, 0.155], [-0.2, 0.25, 0.18, 0, 2.2], [-0.36, 0.17, 0.14],
+];
+/** The part of the body between two heights. */
+const span = (slices: Slice[], top: number, low: number): Slice[] => {
+  const cut = (y: number): Slice => {
+    const i = Math.max(0, slices.findIndex((_, n) => n + 1 >= slices.length || slices[n + 1]![0] <= y));
+    const [a, b] = [slices[i]!, slices[i + 1] ?? slices[i]!];
+    const t = a[0] === b[0] ? 0 : (a[0] - y) / (a[0] - b[0]);
+    const mix = (k: number, or: number) => (a[k] ?? or) + ((b[k] ?? or) - (a[k] ?? or)) * t;
+    return [y, mix(1, 0), mix(2, 0), mix(3, 0), mix(4, 2)];
+  };
+  return [cut(top), ...slices.filter((s) => s[0] < top - 0.01 && s[0] > low + 0.01), cut(low)];
+};
+const plate = (slices: Slice[], top: number, low: number, from: number, to: number, colour: number, gap = 0.012, thick = 0.03): Part => ({
+  geo: loft(span(slices, top, low), { from, to, gap, thick }), colour,
+});
+
+const HEAD: Slice[] = [
+  [1.275, 0.03, 0.04, 0.01], [1.25, 0.08, 0.1, 0.01], [1.19, 0.122, 0.152, 0.005], [1.1, 0.136, 0.168, 0, 2.2], [1.01, 0.122, 0.15, -0.005, 2.3], [0.94, 0.088, 0.112, -0.015], [0.91, 0.06, 0.08, -0.02],
+];
+const UPPER: Slice[] = [[0.04, 0.09, 0.09], [-0.1, 0.115, 0.12, 0, 2.5], [-0.24, 0.112, 0.118, 0, 2.5], [-0.42, 0.085, 0.085]];
+const FORE: Slice[] = [[0.03, 0.09, 0.09, 0, 2.6], [-0.05, 0.13, 0.135, 0, 3], [-0.16, 0.138, 0.144, 0, 3.2], [-0.32, 0.116, 0.12, 0, 3], [-0.45, 0.09, 0.092, 0, 2.6]];
+const THIGH: Slice[] = [[0.08, 0.12, 0.13], [-0.06, 0.162, 0.175, 0, 2.6], [-0.22, 0.16, 0.172, 0, 2.8], [-0.4, 0.134, 0.145, 0, 2.8], [-0.57, 0.105, 0.112]];
+const CALF: Slice[] = [[0.02, 0.1, 0.105], [-0.12, 0.13, 0.145, 0.015, 2.8], [-0.25, 0.132, 0.152, 0.022, 2.8], [-0.42, 0.11, 0.122, 0.01, 2.8], [-0.6, 0.096, 0.105, 0, 2.6]];
+
+/**
+ * The Kestrel: heavy plate over a dark undersuit, with copper showing in the seams.
+ * The core sits on the spine, where the player can always see it.
+ */
 export const kestrel = {
   torso: () =>
-    ink([
-      // Chest, ribs, waist and hips, each a tapered shell that follows the body.
-      { geo: cone(0.25, 0.4, 8, 0.4), colour: BLACK, at: [0, 0.54, 0], size: [1, 1, 0.62] },
-      { geo: cone(0.19, 0.3, 8, 0.25), colour: BLACK, at: [0, 0.2, 0], size: [1, 1, 0.72] },
-      { geo: cone(0.2, 0.14, 8, 0.185), colour: COAL, at: [0, -0.01, 0], size: [1, 1, 0.76] },
-      { geo: cone(0.17, 0.26, 8, 0.25), colour: BLACK, at: [0, -0.2, 0], size: [1, 1, 0.74] },
-      { geo: cone(0.36, 0.12, 8, 0.12), colour: BLACK, at: [0, 0.8, 0], size: [1, 1, 0.6] },
-      // Spine.
-      { geo: box(0.1, 0.62, 0.09), colour: STEEL, at: [0, 0.36, 0.22] },
-      ...both([
-        { geo: box(0.035, 0.27, 0.05), colour: ORANGE, at: [0.13, 0.56, -0.225], turn: [0.14, 0, 0.55] },
-        { geo: box(0.03, 0.2, 0.05), colour: ORANGE, at: [0.22, 0.5, -0.19], turn: [0.14, 0, 0.55] },
-        { geo: box(0.025, 0.24, 0.05), colour: ORANGE, at: [0.17, 0.16, -0.09], turn: [0, 0, -0.2] },
-        { geo: box(0.03, 0.2, 0.18), colour: ORANGE, at: [0.215, -0.19, 0], turn: [0, 0, -0.3] },
-        // Flush back jets either side of the core.
-        { geo: cone(0.085, 0.3, 6, 0.06), colour: STEEL, at: [0.17, 0.4, 0.22], turn: [-0.3, 0, 0.12] },
-      ]),
-      // Neck and head: narrow, swept back.
-      { geo: cone(0.09, 0.14, 6, 0.08), colour: COAL, at: [0, 0.89, 0.02] },
-      { geo: cone(0.115, 0.17, 8, 0.14), colour: BLACK, at: [0, 1.0, -0.01], size: [0.88, 1, 1.12] },
-      { geo: cone(0.14, 0.14, 8, 0.07), colour: BLACK, at: [0, 1.15, 0.01], size: [0.88, 1, 1.12] },
-      { geo: cone(0.075, 0.22, 4), colour: COAL, at: [0, 0.98, -0.16], turn: [-1.9, 0.78, 0], size: [1, 1, 0.8] },
-      ...both([{ geo: cone(0.035, 0.34, 3), colour: ORANGE, at: [0.095, 1.13, 0.14], turn: [1.2, 0.14, 0] }]),
-    ]),
-  core: () => assemble([{ geo: new THREE.CylinderGeometry(0.1, 0.1, 0.05, 4), colour: 0xffffff, at: [0, 0.5, 0.275], turn: [Math.PI / 2, 0, 0], size: [0.7, 1, 1.9] }]),
+    pair(
+      [
+        { geo: loft(BODY, { around: 28 }), colour: SUIT },
+        { geo: loft(HEAD, { around: 24 }), colour: PLATING },
+        // Collar, belt and the plates down the middle.
+        plate(BODY, 0.86, 0.79, 0, Math.PI * 2, DEEP, 0.015, 0.03),
+        plate(BODY, 0.005, -0.075, 0, Math.PI * 2, DEEP, 0.012, 0.03),
+        plate(BODY, -0.09, -0.35, -0.5, 0.5, PLATING, 0.016, 0.034),
+        { geo: slab(0.09, 0.07, 0.03), colour: COPPER, at: [0, -0.035, -0.205] },
+        // Spine: stacked guards under the core's housing.
+        ...[0.2, 0.1, 0].map((y): Part => ({ geo: slab(0.13, 0.085, 0.07), colour: POLISH, at: [0, y, 0.215], turn: [0.12, 0, 0] })),
+        { geo: slab(0.24, 0.46, 0.12, 0.045), colour: DEEP, at: [0, 0.52, 0.275] },
+        // Beak and crest.
+        { geo: cone(0.062, 0.17, 4, 0.02), colour: DEEP, at: [0, 0.985, -0.165], turn: [-2.3, 0.785, 0], size: [1, 1, 0.8] },
+        { geo: slab(0.036, 0.05, 0.3, 0.014), colour: COPPER, at: [0, 1.262, 0.0], turn: [0.06, 0, 0] },
+      ],
+      [
+        // Chest: one great plate a side, with a second folded under it.
+        plate(BODY, 0.785, 0.5, 0.004, 1.3, PLATING, 0.022, 0.05),
+        plate(BODY, 0.475, 0.4, 0.002, 1.2, DEEP, 0.014, 0.036),
+        plate(BODY, 0.505, 0.47, 0, 1.36, COPPER, 0.02, 0.034),
+        plate(BODY, 0.78, 0.08, 0, 0.02, COPPER, 0.01, 0.022),
+        // Stomach.
+        plate(BODY, 0.385, 0.29, 0.003, 0.62, PLATING),
+        plate(BODY, 0.275, 0.185, 0.003, 0.62, PLATING),
+        plate(BODY, 0.17, 0.08, 0.004, 0.6, PLATING),
+        plate(BODY, 0.39, 0.07, 0.64, 0.84, COPPER, 0.006, 0.018),
+        plate(BODY, 0.39, 0.09, 0.86, 1.62, DEEP),
+        // Back and hips.
+        plate(BODY, 0.77, 0.44, 1.72, 2.74, PLATING, 0.02, 0.042),
+        plate(BODY, 0.42, 0.14, 1.72, 2.72, DEEP, 0.014, 0.034),
+        plate(BODY, -0.09, -0.31, 0.72, 1.5, PLATING, 0.024, 0.036),
+        plate(BODY, -0.09, -0.29, 1.62, 2.9, PLATING, 0.018, 0.036),
+        // Slope from neck to shoulder.
+        { geo: slab(0.25, 0.075, 0.25, 0.03), colour: PLATING, at: [0.21, 0.8, 0.015], turn: [0, 0, -0.36] },
+        // Back jets.
+        { geo: cone(0.115, 0.34, 14, 0.07), colour: DEEP, at: [0.215, 0.42, 0.285], turn: [-0.3, 0, 0.12] },
+        { geo: cone(0.108, 0.05, 14, 0.112), colour: POLISH, at: [0.234, 0.25, 0.335], turn: [-0.3, 0, 0.12] },
+        // Helmet: brow, cheek and swept fin.
+        { geo: loft(span(HEAD, 1.2, 1.09), { from: 0, to: 1.25, gap: 0.004, thick: 0.022 }), colour: PLATING },
+        { geo: loft(span(HEAD, 1.055, 0.925), { from: 0.42, to: 1.5, gap: 0.004, thick: 0.02 }), colour: DEEP },
+        { geo: loft(span(HEAD, 1.17, 1.0), { from: 1.6, to: 2.8, gap: 0.004, thick: 0.02 }), colour: DEEP },
+        { geo: cone(0.045, 0.34, 3), colour: COPPER, at: [0.142, 1.16, 0.12], turn: [1.2, 0.1, 0], size: [0.6, 1, 1] },
+      ],
+    ),
+  core: () => assemble([{ geo: new THREE.CylinderGeometry(0.105, 0.105, 0.05, 4), colour: 0xffffff, at: [0, 0.53, 0.325], turn: [Math.PI / 2, 0, 0], size: [0.72, 1, 1.75] }]),
   /** Four red eyes, two a side, stacked and slanted. */
   eyes: () =>
     assemble(
       both([
-        { geo: box(0.095, 0.022, 0.03), colour: 0xffffff, at: [0.075, 1.055, -0.145], turn: [0, -0.5, 0.3] },
-        { geo: box(0.055, 0.016, 0.03), colour: 0xffffff, at: [0.085, 1.005, -0.14], turn: [0, -0.5, 0.3] },
+        { geo: box(0.1, 0.022, 0.03), colour: 0xffffff, at: [0.068, 1.068, -0.158], turn: [0, -0.42, 0.24] },
+        { geo: box(0.055, 0.015, 0.03), colour: 0xffffff, at: [0.072, 1.022, -0.142], turn: [0, -0.5, 0.24] },
       ]),
     ),
-  shoulder: () =>
-    ink([
-      { geo: new THREE.IcosahedronGeometry(0.165, 1), colour: BLACK, at: [0.02, 0, 0], size: [1, 1.05, 1] },
-      { geo: box(0.03, 0.2, 0.2), colour: ORANGE, at: [0.165, 0.0, 0], turn: [0, 0, -0.12] },
-      { geo: cone(0.06, 0.07, 6, 0.045), colour: STEEL, at: [0.03, 0.02, 0.15], turn: [-Math.PI / 2, 0, 0] },
-    ]),
-  upperArm: () => ink([{ geo: cone(0.075, 0.42, 7, 0.105), colour: COAL, at: [0, -0.21, 0] }]),
-  forearm: () =>
-    ink([
-      { geo: cone(0.075, 0.44, 7, 0.115), colour: BLACK, at: [0, -0.22, 0] },
-      { geo: box(0.025, 0.36, 0.07), colour: ORANGE, at: [0.1, -0.19, 0.01], turn: [0, 0, -0.09] },
-      { geo: cone(0.09, 0.06, 7, 0.085), colour: STEEL, at: [0, -0.44, 0] },
-    ]),
+  /** A slab-sided cap over layered guards. `side` 1 is the right. */
+  shoulder: (side: number) => {
+    const cap: Slice[] = [[0.06, 0.2, 0.21, 0, 2.3], [-0.04, 0.2, 0.215, 0, 2.3], [-0.16, 0.17, 0.19, 0, 2.2], [-0.26, 0.14, 0.16]];
+    return handed(
+      forge([
+        { geo: ball(0.15), colour: SUIT },
+        { geo: loft([[0.2, 0.1, 0.12, 0, 3], [0.185, 0.16, 0.18, 0, 3.4], [0.1, 0.215, 0.225, 0, 3.6], [0, 0.235, 0.24, 0, 3.6]], { around: 28 }), colour: PLATING, at: [0.035, 0, 0], turn: [0, 0, -0.2] },
+        { geo: loft([[0.01, 0.215, 0.22, 0, 3.6], [-0.03, 0.215, 0.22, 0, 3.6]], { around: 28, fine: 1 }), colour: COPPER, at: [0.03, 0, 0], turn: [0, 0, -0.2] },
+        { geo: loft(span(cap, -0.04, -0.14), { from: 0.25, to: 2.89, gap: 0.03, thick: 0.03 }), colour: PLATING, at: [0.015, 0, 0] },
+        { geo: loft(span(cap, -0.13, -0.24), { from: 0.4, to: 2.74, gap: 0.02, thick: 0.028 }), colour: DEEP, at: [0.01, 0, 0] },
+        { geo: cone(0.07, 0.09, 14, 0.055), colour: POLISH, at: [0.03, 0.07, 0.235], turn: [-Math.PI / 2, 0, 0] },
+      ]),
+      side,
+    );
+  },
+  upperArm: (side: number) =>
+    handed(
+      forge([
+        { geo: loft(UPPER), colour: SUIT },
+        plate(UPPER, -0.15, -0.35, -0.9, 0.95, PLATING, 0.008, 0.026),
+        plate(UPPER, -0.15, -0.35, 1.1, 2.9, DEEP, 0.008, 0.026),
+        { geo: ball(0.092), colour: DEEP, at: [0, -0.42, 0] },
+        { geo: new THREE.CylinderGeometry(0.055, 0.055, 0.21, 16), colour: POLISH, at: [0, -0.42, 0], turn: [0, 0, Math.PI / 2] },
+      ]),
+      side,
+    ),
+  /** A heavy gauntlet, widest below the elbow. */
+  forearm: (side: number) =>
+    handed(
+      forge([
+        { geo: loft(FORE), colour: SUIT },
+        plate(FORE, -0.03, -0.37, 0.25, 1.62, PLATING, 0.012, 0.036),
+        plate(FORE, -0.03, -0.37, 1.76, 3.1, PLATING, 0.012, 0.036),
+        plate(FORE, -0.05, -0.36, 1.6, 1.78, COPPER, 0.014, 0.026),
+        plate(FORE, -0.06, -0.35, 3.25, 6.1, DEEP, 0.008, 0.026),
+        plate(FORE, -0.385, -0.45, 0, Math.PI * 2, POLISH, 0.012, 0.026),
+      ]),
+      side,
+    ),
   /** Palm, four fingers and a thumb. `curl` 0 is open, 1 is a fist. */
-  hand: (curl: number) => {
-    const fingers = [-0.045, -0.015, 0.015, 0.045].flatMap((z, i): Part[] => {
-      const long = [0.085, 0.1, 0.095, 0.075][i]!;
+  hand: (curl: number, side: number) => {
+    const fingers = [-0.054, -0.018, 0.018, 0.054].flatMap((z, i): Part[] => {
+      const long = [0.09, 0.105, 0.1, 0.08][i]!;
       const bend = 0.18 + curl * 1.35;
-      const y = -0.135 - (Math.cos(bend) * long) / 2;
+      const y = -0.15 - (Math.cos(bend) * long) / 2;
       const x = -Math.sin(bend) * long * 0.5;
       const tipBend = bend + 0.2 + curl * 1.1;
       return [
-        { geo: box(0.026, long, 0.024), colour: BLACK, at: [x, y, z], turn: [0, 0, -bend] },
+        { geo: slab(0.036, long, 0.032, 0.01), colour: PLATING, at: [x, y, z], turn: [0, 0, -bend] },
         {
-          geo: box(0.022, long * 0.8, 0.02),
-          colour: STEEL,
-          at: [x * 2 - Math.sin(tipBend) * long * 0.4, -0.135 - Math.cos(bend) * long - Math.cos(tipBend) * long * 0.4, z],
+          geo: slab(0.03, long * 0.85, 0.027, 0.009),
+          colour: DEEP,
+          at: [x * 2 - Math.sin(tipBend) * long * 0.4, -0.15 - Math.cos(bend) * long - Math.cos(tipBend) * long * 0.4, z],
           turn: [0, 0, -tipBend],
         },
       ];
     });
-    return assemble(
-      [
-        { geo: box(0.055, 0.13, 0.125), colour: BLACK, at: [0, -0.075, 0] },
-        { geo: box(0.02, 0.08, 0.08), colour: ORANGE, at: [0.034, -0.07, 0] },
-        { geo: box(0.028, 0.1, 0.03), colour: STEEL, at: [-0.025, -0.1, -0.085], turn: [0.6, 0, -curl * 0.6] },
+    return handed(
+      forge([
+        { geo: slab(0.07, 0.15, 0.15, 0.022), colour: SUIT, at: [0, -0.085, 0] },
+        { geo: slab(0.03, 0.12, 0.135, 0.012), colour: PLATING, at: [0.038, -0.08, 0] },
+        { geo: slab(0.036, 0.11, 0.038, 0.012), colour: PLATING, at: [-0.028, -0.11, -0.1], turn: [0.6, 0, -curl * 0.6] },
         ...fingers,
-      ],
-      EDGE * 0.6,
-      INK,
+      ]),
+      side,
     );
   },
-  thigh: () =>
-    ink([
-      { geo: cone(0.105, 0.56, 8, 0.155), colour: BLACK, at: [0, -0.28, 0] },
-      { geo: box(0.025, 0.36, 0.06), colour: ORANGE, at: [0.135, -0.26, 0], turn: [0, 0, -0.09] },
-    ]),
-  shin: () =>
-    ink([
-      { geo: new THREE.IcosahedronGeometry(0.105, 1), colour: STEEL, at: [0, 0, -0.01] },
-      // Calf: fuller at the back, tight at the ankle.
-      { geo: cone(0.075, 0.5, 8, 0.125), colour: BLACK, at: [0, -0.33, 0.015], size: [0.92, 1, 1.12] },
-      { geo: box(0.05, 0.34, 0.03), colour: ORANGE, at: [0, -0.27, -0.118], turn: [-0.08, 0, 0] },
-      { geo: cone(0.05, 0.16, 6, 0.035), colour: STEEL, at: [0, -0.3, 0.14], turn: [-0.2, 0, 0] },
-    ]),
-  /** Boot with a heel, an arch and a toe. Points down when flying. */
+  thigh: (side: number) =>
+    handed(
+      forge([
+        { geo: loft(THIGH), colour: SUIT },
+        plate(THIGH, -0.05, -0.47, -0.75, 0.95, PLATING, 0.012, 0.036),
+        plate(THIGH, -0.04, -0.4, 1.1, 2.1, PLATING, 0.012, 0.036),
+        plate(THIGH, -0.06, -0.44, 0.93, 1.13, COPPER, 0.014, 0.026),
+        plate(THIGH, -0.08, -0.44, 2.25, 3.9, DEEP, 0.008, 0.028),
+        { geo: new THREE.CylinderGeometry(0.075, 0.085, 0.05, 18), colour: POLISH, at: [0.2, 0.0, 0], turn: [0, 0, -Math.PI / 2] },
+      ]),
+      side,
+    ),
+  shin: (side: number) =>
+    handed(
+      forge([
+        { geo: ball(0.112), colour: DEEP },
+        { geo: loft([[0.11, 0.07, 0.09], [0.03, 0.11, 0.125], [-0.09, 0.09, 0.12]], { from: -1, to: 1, gap: 0.012, thick: 0.036 }), colour: POLISH },
+        { geo: loft(CALF), colour: SUIT },
+        // Shin guard with a raised ridge, then a full calf at the back.
+        plate(CALF, -0.08, -0.5, -1.05, -0.04, PLATING, 0.012, 0.038),
+        plate(CALF, -0.08, -0.5, 0.04, 1.05, PLATING, 0.012, 0.038),
+        plate(CALF, -0.1, -0.48, -0.06, 0.06, COPPER, 0.02, 0.036),
+        plate(CALF, -0.09, -0.44, 1.2, 2.75, PLATING, 0.01, 0.032),
+        plate(CALF, -0.09, -0.44, 3.53, 5.08, PLATING, 0.01, 0.032),
+        plate(CALF, -0.52, -0.6, 0, Math.PI * 2, DEEP, 0.014, 0.034),
+        { geo: cone(0.062, 0.2, 14, 0.045), colour: POLISH, at: [0, -0.3, 0.2], turn: [-0.2, 0, 0] },
+      ]),
+      side,
+    ),
+  /** Heavy boot with a heel, an arch and a toe. Points down when flying. */
   foot: () =>
-    ink([
-      { geo: cone(0.085, 0.1, 7, 0.078), colour: STEEL, at: [0, -0.01, 0] },
-      { geo: box(0.125, 0.09, 0.14), colour: BLACK, at: [0, -0.09, 0.035] },
-      { geo: box(0.13, 0.075, 0.19), colour: BLACK, at: [0, -0.1, -0.11], turn: [-0.16, 0, 0] },
-      { geo: box(0.115, 0.05, 0.09), colour: STEEL, at: [0, -0.12, -0.235] },
-      { geo: box(0.05, 0.02, 0.16), colour: ORANGE, at: [0, -0.055, -0.115], turn: [-0.16, 0, 0] },
+    forge([
+      { geo: cone(0.105, 0.1, 16, 0.092), colour: DEEP, at: [0, -0.01, 0] },
+      { geo: slab(0.165, 0.12, 0.19, 0.035), colour: PLATING, at: [0, -0.09, 0.045] },
+      { geo: slab(0.17, 0.1, 0.24, 0.035), colour: PLATING, at: [0, -0.095, -0.12], turn: [-0.16, 0, 0] },
+      { geo: slab(0.16, 0.075, 0.13, 0.032), colour: POLISH, at: [0, -0.125, -0.262] },
+      { geo: slab(0.06, 0.03, 0.2, 0.012), colour: COPPER, at: [0, -0.04, -0.13], turn: [-0.16, 0, 0] },
     ]),
 };
 
