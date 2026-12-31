@@ -1,23 +1,36 @@
-# Builds the game and publishes it to GitHub Pages.
+# Builds the game and publishes it to GitHub Pages, with a preview of every open
+# pull request at preview/<branch>/. Pages replaces the whole site each time, so
+# every run builds everything.
 # Does nothing until Settings > Pages > Source is set to "GitHub Actions".
 name: Deploy
 on:
   push:
     branches: [main]
+  # Runs main's copy of this file, because only main may publish to Pages.
+  # Forks are left out here and in scripts/build-previews.js. Keep it that way:
+  # this event would otherwise build strangers' code with our permissions.
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 concurrency:
-  group: pages
+  # One at a time. A fork's run does nothing, so it must not push a real one out of the queue.
+  group: ${{ github.event.pull_request.head.repo.fork && github.run_id || 'pages' }}
   cancel-in-progress: false
 jobs:
   build:
-    if: ${{ github.event.repository.has_pages }}
+    if: ${{ github.event.repository.has_pages && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      previews: ${{ steps.previews.outputs.list }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -25,15 +38,53 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm run build
+      - name: List open pull requests
+        id: pulls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "list=$(gh pr list --state open --limit 20 --json number,headRefName,isCrossRepository)" >> "$GITHUB_OUTPUT"
+      - name: Build previews
+        id: previews
+        env:
+          PULLS: ${{ steps.pulls.outputs.list }}
+          REPO: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          node scripts/build-previews.js
+          echo "list=$(cat previews.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+  # Posts each preview's address once. It stays the same when the branch changes.
+  link:
+    needs: [build, deploy]
+    if: ${{ needs.build.outputs.previews != '[]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREVIEWS: ${{ needs.build.outputs.previews }}
+          SITE: ${{ needs.deploy.outputs.url }}
+        run: |
+          jq -r '.[] | "\(.number) \(.slug)"' <<< "$PREVIEWS" | while read -r number slug; do
+            address="${SITE%/}/preview/$slug/"
+            if ! gh api --paginate "repos/$GH_REPO/issues/$number/comments" --jq '.[].body' | grep -qF "$address"; then
+              gh pr comment "$number" --body "Play this branch: $address"
+            fi
+          done

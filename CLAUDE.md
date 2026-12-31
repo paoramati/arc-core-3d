@@ -25,3 +25,5 @@ If someone sounds non-technical or unsure, offer a guided session (the `start-se
 ## Changes
 
 `main` changes only through a pull request. Use the `create-pr` skill.
+
+Whenever you open or update a pull request, give its preview link in your reply: `https://paoramati.github.io/arc-core-3d/preview/<branch>/`, with anything but letters, digits, `_` and `-` in the branch name turned into `-`. It takes a few minutes to update after a push.
