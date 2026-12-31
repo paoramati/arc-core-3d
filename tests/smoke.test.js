@@ -220,9 +220,10 @@ const tapPad = async (page, button) => {
 };
 
 test("a gamepad flies, boosts, aims, fires and rolls", async (t) => {
-  const { page, errors } = await open(t);
+  // A ring run has no beacons to drift into, which would open a briefing.
+  const { page, errors } = await open(t, { query: "quality=3&seed=4&mission=2" });
   await tapPad(page, 0);
-  await reads(page, "clock", "Patrol");
+  await reads(page, "goal", "Ring 1 of 12");
   assert.equal(await page.locator("#c-dash kbd").textContent(), "RB");
   await pad(page, { axes: [0, -1, 0, 0] });
   await reads(page, "speed", "2\\d");
