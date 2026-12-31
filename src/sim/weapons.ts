@@ -49,6 +49,12 @@ export function lead(from: V3, target: V3, vel: V3, speed: number): V3 {
   return add(target, vel, t);
 }
 
+/** Roughly where an outstretched hand is. 1 is the right, -1 the left. */
+function handPosition(g: Game, hand: number): V3 {
+  const s = g.suit;
+  return add(add(add(s.pos, rightOf(s.yaw), hand * 0.6), forward(s.yaw, s.pitch), 1.4), v(0, 0.95, 0));
+}
+
 export function shoot(g: Game, input: Input) {
   const s = g.suit;
   const target = find(g, g.lock);
@@ -60,7 +66,7 @@ export function shoot(g: Game, input: Input) {
     s.boltSide = s.boltSide === 1 ? -1 : 1;
     const hands = g.marks.bolts >= 3 ? [1, -1] : [s.boltSide];
     for (const hand of hands) {
-      const from = add(add(s.pos, side, hand * 1.1), forward(s.yaw, s.pitch), 1.2);
+      const from = handPosition(g, hand);
       const to = target ? lead(from, target.pos, target.vel, WEAPONS.boltSpeed) : g.aim;
       g.bolts.push({
         pos: from,
@@ -69,7 +75,7 @@ export function shoot(g: Game, input: Input) {
         damage: WEAPONS.boltDamage * power(g) * (g.marks.bolts >= 2 ? 1.3 : 1) * (hands.length > 1 ? 0.72 : 1),
         target: target?.id ?? 0,
       });
-      emit(g, "bolt", from);
+      emit(g, "bolt", from, hand);
     }
   }
 
@@ -115,7 +121,7 @@ function lance(g: Game, input: Input, target: Enemy | undefined) {
     emit(g, "overheat", s.pos);
     say(g, "Core drained. Skim a tower to recharge.");
   }
-  const from = add(s.pos, v(0, 0.5, 0));
+  const from = handPosition(g, 1);
   // The lock bends the beam gently on to its target.
   const dir = norm(mix(norm(sub(g.aim, from)), norm(sub(target?.pos ?? g.aim, from)), target ? 0.85 : 0));
   const end = add(from, dir, WEAPONS.range);

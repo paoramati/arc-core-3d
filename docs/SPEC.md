@@ -27,7 +27,7 @@ The 2D prototype proved the wave-and-upgrade loop. It cannot give the feeling of
 
 Meridian is an island city at dusk. The **Spire** at its centre powers it. Drones called **the Hollow** arrive every evening to drain it.
 
-The suit is the **Kestrel**: black plate with orange edges, four slanted red eyes, short back blades that open in flight, and the Arc Core mounted **on the spine**. The camera sits behind the player, so the core is always in view, and its brightness is the energy gauge. It is cel-shaded in three steps with a thin inked outline, and that is as far as the drawn look goes. The onboard assistant is **WREN**, which speaks in short lines of text.
+The suit is the **Kestrel**: a trim, close-fitting suit of black plate with orange seams, four slanted red eyes, jointed hands and feet, no wings, and the Arc Core mounted **on the spine**. The camera sits behind the player, so the core is always in view, and its brightness is the energy gauge. It is cel-shaded in three steps with a thin inked outline, and that is as far as the drawn look goes. The onboard assistant is **WREN**, which speaks in short lines of text.
 
 The Kestrel is our own design. It should not drift towards an existing character from film, comics, games or anime.
 
@@ -68,8 +68,9 @@ The simulation runs at a fixed 60 steps per second. Rendering interpolates betwe
 
 ### Thrust you can see
 
-The suit has jets in its shins, calves, forearms, shoulders, back and chest. They are not decoration on a timer. Each frame the suit works out the push acting on it, swings its arms and legs so their exhaust points the other way, and lights only the jets that help.
+The suit has jets in its soles, calves, forearms, shoulders, back and chest. They are not decoration on a timer. Each frame the suit works out the push acting on it, swings its arms and legs so their exhaust points the other way, and lights only the jets that help.
 
+- Hands open to fly and fire, and close into fists for moves and dashes. Toes point in flight and flex to brake.
 - Strafe left and the right side fires. Climb and everything points down.
 - Lighting Boost kicks: a jolt of speed and a flare from every rear jet.
 - Releasing Boost throws the chest back and fires the **chest** and forearms forwards to brake.
@@ -109,8 +110,8 @@ The suit has jets in its shins, calves, forearms, shoulders, back and chest. The
 
 | Weapon | Behaviour | Mark 2 | Mark 3 | Mark 4 |
 | --- | --- | --- | --- | --- |
-| **Pulse Bolts** | Rapid, alternating hands | +30% damage | Fires pairs | Bolts burst on impact |
-| **Arc Lance** | Held piercing beam, drains energy, ignores armour | Wider, +35% damage | 30% cheaper | Kills refund energy |
+| **Pulse Bolts** | Rapid lasers from alternating hands, both arms raised | +30% damage | Fires pairs | Bolts burst on impact |
+| **Arc Lance** | Held piercing beam from the right hand, drains energy, ignores armour | Wider, +35% damage | 30% cheaper | Kills refund energy |
 | **Swarm Missiles** | Up to 4 locks, curving flight, 7 s cooldown | 5 locks | 6 locks, faster reload | Two per target |
 | **Thrusters** | Dash and Boost | Shorter cooldown | Dash damages nearby drones | Skim pays double |
 
