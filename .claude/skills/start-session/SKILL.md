@@ -38,7 +38,7 @@ If a new branch's name is taken, add `-2`, `-3` and so on. Leave `main` unmerged
 ### 4. Start the game
 
 - If `node_modules` is missing, or `package-lock.json` changed with the branch, run `npm ci`.
-- This game's server may already be running: look for the `<title>` from `index.html` at http://localhost:5173 and the next few ports. If it is not there, run `node dev.js` in the background and read the address it prints.
+- This game's server may already be running: look for the `<title>` from `index.html` at https://arc-core.localhost, then at http://localhost:5173 and the next few ports. If it is not there, run `node dev.js` in the background and read the address it prints.
 - Read `HACKING.md` to learn where things are.
 
 ### 5. Welcome them

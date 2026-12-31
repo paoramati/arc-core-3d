@@ -42,6 +42,14 @@ Add an entry to `MISSIONS` in `src/data/missions.ts`. Streets run at 32, 96, 160
 
 `tests/sim/run.test.mjs` plays whole runs with an autopilot. A sharp pilot must win with at most one failure, a clumsy one must fail a few times but still get further, and flying away must lose a defence. If a change breaks one of these, decide whether the change or the expectation is wrong.
 
+## A fixed local address
+
+On Windows, run `pwsh scripts/local-https.ps1` once (PowerShell 7) and say yes when Windows asks to trust `arc-core.localhost`. From then on `node dev.js` always serves https://arc-core.localhost, on that PC only. Without this step it uses http://127.0.0.1:5173, or the next free port.
+
+- It uses port 443, so only one copy can run at a time.
+- The certificate is good for that one name and lasts two years. Run the script again to renew it.
+- `pwsh scripts/local-https.ps1 -Remove` undoes it.
+
 ## Previews
 
 Every open pull request can be played at `https://paoramati.github.io/arc-core-3d/preview/<branch>/`, with any odd characters in the branch name turned into `-`. A comment on the pull request has the link. It updates a few minutes after each push, and goes away when the pull request closes.
