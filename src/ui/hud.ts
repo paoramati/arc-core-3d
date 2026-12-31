@@ -1,0 +1,240 @@
+// Numbers and markers over the flight view.
+import { FLIGHT, WEAPONS } from "../data/tuning.ts";
+import { xpForLevel } from "../data/upgrades.ts";
+import { WAVES } from "../data/waves.ts";
+import type { View } from "../render/view.ts";
+import { maxHp } from "../sim/waves.ts";
+import type { Game, GameEvent, V3 } from "../types.ts";
+
+const $ = (id: string) => document.getElementById(id)!;
+const CYAN = "#8ff2ff";
+const RED = "#ff5468";
+
+export function createHud(view: View) {
+  const marks = $("marks") as HTMLCanvasElement;
+  const c = marks.getContext("2d")!;
+  const shown = new Map<string, string>();
+  /** Touches the page only when the value has changed. */
+  const text = (id: string, value: string | number) => {
+    const v = String(value);
+    if (shown.get(id) === v) return;
+    shown.set(id, v);
+    $(id).textContent = v;
+  };
+  const bar = (el: HTMLElement, k: number) => (el.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`);
+  const fill = (id: string) => $(id).querySelector<HTMLElement>("i b")!;
+  const bars = { hull: fill("hull"), energy: fill("energy"), spire: fill("spire"), xp: $("xp") };
+  const lines: { text: string; urgent: boolean }[] = [];
+  let lineTime = 0;
+  let hurt = 0;
+  let from: V3 | null = null;
+  let hitMark = 0;
+  let spin = 0;
+
+  const ready = (id: string, k: number) => {
+    const el = $(id);
+    el.style.setProperty("--ready", k.toFixed(2));
+    el.classList.toggle("off", k < 1);
+  };
+
+  function react(events: GameEvent[]) {
+    for (const e of events) {
+      if (e.type === "say") {
+        if (e.urgent) lines.length = 0;
+        if (e.urgent) lineTime = 0;
+        if (lines.length < 3) lines.push(e);
+      } else if (e.type === "hurt") {
+        hurt = 1;
+        from = e.pos;
+      } else if (e.type === "hit" || e.type === "armour") hitMark = 0.12;
+      else if (e.type === "kill") hitMark = 0.3;
+    }
+  }
+
+  function draw(g: Game, dt: number) {
+    const s = g.suit;
+    const max = maxHp(g);
+    text("hull-n", Math.max(0, Math.ceil(s.hp)));
+    text("energy-n", Math.floor(s.energy));
+    bar(bars.hull, s.hp / max);
+    bar(bars.energy, s.energy / 100);
+    bar(bars.spire, g.spire.hp / g.spire.maxHp);
+    bar(bars.xp, g.xp / xpForLevel(g.level));
+    $("hull").classList.toggle("low", s.hp < max * 0.3);
+    $("spire").classList.toggle("low", g.spire.hp < g.spire.maxHp * 0.3);
+    $("energy").classList.toggle("hot", s.overheated);
+    $("energy").classList.toggle("skim", s.skim > 0);
+    const wave = WAVES[g.wave]!;
+    const boss = g.enemies.find((e) => e.kind === "warden");
+    text("wave-name", innerWidth < 640 ? `Wave ${g.wave + 1} of ${WAVES.length}` : `Wave ${g.wave + 1} of ${WAVES.length}: ${wave.name}`);
+    const left = Math.max(0, Math.ceil(wave.length - g.waveTime));
+    text("clock", wave.length ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : boss ? `${Math.ceil((boss.hp / boss.maxHp) * 100)}%` : "...");
+    text("cells", g.wallet);
+    text("bonus", g.bonus ? `+${g.bonus} banked` : "");
+    text("level", g.level);
+    text("mode", s.skim > 0 ? "Skim" : s.dashTime > 0 ? "Dash" : s.mode === "boost" ? "Boost" : "Hover");
+    text("speed", Math.round(Math.hypot(s.vel.x, s.vel.y, s.vel.z)));
+    text("alt", Math.round(s.pos.y));
+    const dash = 1 - s.dashCool / (FLIGHT.dashCooldown * (g.marks.thrusters >= 2 ? 0.7 : 1));
+    const missile = 1 - s.missileCool / (WEAPONS.missileCooldown * (g.marks.missiles >= 3 ? 0.75 : 1));
+    for (const [id, k] of [["c-dash", dash], ["t-dash", dash], ["c-missile", missile], ["t-missile", missile], ["c-lance", s.overheated ? s.energy / 200 : s.energy / 100], ["t-lance", s.energy / 100]] as const) ready(id, k);
+    $("c-lance").classList.toggle("off", s.overheated);
+
+    // WREN speaks one line at a time.
+    lineTime -= dt;
+    if (lineTime <= 0) {
+      const next = lines.shift();
+      $("wren").classList.toggle("on", !!next);
+      if (next) {
+        $("wren").textContent = next.text;
+        $("wren").classList.toggle("urgent", next.urgent);
+        lineTime = 2 + next.text.length * 0.035;
+      }
+    }
+
+    hurt = Math.max(0, hurt - dt * 1.6);
+    const critical = s.hp < max * 0.3 && s.hp > 0 ? 0.28 + 0.14 * Math.sin(performance.now() / 160) : 0;
+    $("hurt").style.opacity = Math.max(hurt * 0.8, critical).toFixed(2);
+    markers(g, dt);
+  }
+
+  function markers(g: Game, dt: number) {
+    const ratio = Math.min(devicePixelRatio, 2);
+    const w = marks.clientWidth;
+    const h = marks.clientHeight;
+    if (marks.width !== Math.round(w * ratio) || marks.height !== Math.round(h * ratio)) {
+      marks.width = Math.round(w * ratio);
+      marks.height = Math.round(h * ratio);
+    }
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    c.clearRect(0, 0, w, h);
+    c.lineCap = "round";
+    spin += dt * 1.6;
+    const cx = w / 2;
+    const cy = h / 2;
+    const lock = g.enemies.find((e) => e.id === g.lock);
+
+    // Reticle. It turns amber on armour or a shield that shrugs off shots.
+    c.strokeStyle = lock ? CYAN : "rgba(245,237,221,.85)";
+    c.lineWidth = 2;
+    const gap = lock ? 7 : 11;
+    c.beginPath();
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      c.moveTo(cx + x * gap, cy + y * gap);
+      c.lineTo(cx + x * (gap + 7), cy + y * (gap + 7));
+    }
+    c.stroke();
+    c.fillStyle = "#fff";
+    c.fillRect(cx - 1, cy - 1, 2, 2);
+    hitMark = Math.max(0, hitMark - dt);
+    if (hitMark > 0) {
+      c.strokeStyle = hitMark > 0.12 ? "#ffb27d" : "#fff";
+      c.beginPath();
+      for (const [x, y] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+        c.moveTo(cx + x * 5, cy + y * 5);
+        c.lineTo(cx + x * 11, cy + y * 11);
+      }
+      c.stroke();
+    }
+
+    const edge = (p: V3, colour: string, size: number, label = "") => {
+      const s = view.project(p);
+      const pad = 34;
+      if (s.ahead && s.x > pad && s.x < w - pad && s.y > pad && s.y < h - pad) return s;
+      let dx = s.x - cx;
+      let dy = s.y - cy;
+      if (!s.ahead) {
+        dx = -dx;
+        dy = -dy;
+      }
+      const a = Math.atan2(dy, dx);
+      // Arrows ride an ellipse, clear of the gauges and thumbs.
+      const x = cx + Math.cos(a) * Math.min(w * 0.4, h * 0.62);
+      const y = cy + Math.sin(a) * h * 0.29;
+      c.save();
+      c.translate(x, y);
+      c.rotate(a);
+      c.fillStyle = colour;
+      c.beginPath();
+      c.moveTo(size, 0);
+      c.lineTo(-size * 0.7, size * 0.72);
+      c.lineTo(-size * 0.3, 0);
+      c.lineTo(-size * 0.7, -size * 0.72);
+      c.fill();
+      c.restore();
+      if (label) {
+        c.fillStyle = colour;
+        c.textAlign = "center";
+        c.fillText(label, x, y + size + 13);
+      }
+      return null;
+    };
+
+    c.font = '600 13px "Avenir Next","Segoe UI",Roboto,sans-serif';
+    for (const p of g.portals) if (p.kind !== "mite" || g.portals.length < 8) edge(p.pos, "rgba(255,84,104,.55)", 9);
+    for (const e of g.enemies) {
+      const on = edge(e.pos, e.state === "aim" || e.state === "charge" ? "#fff" : e.state === "drain" ? "#ffa24a" : RED, e.state === "aim" ? 15 : e.kind === "mite" ? 8 : 11);
+      if (!on) continue;
+      const d = Math.hypot(e.pos.x - view.camera.position.x, e.pos.y - view.camera.position.y, e.pos.z - view.camera.position.z);
+      const r = Math.max(10, (e.r * h * 0.75) / Math.max(4, d));
+      if (e === lock) {
+        c.save();
+        c.translate(on.x, on.y);
+        c.rotate(spin);
+        c.strokeStyle = e.state === "shielded" ? "#ffa24a" : CYAN;
+        c.lineWidth = 2.5;
+        const q = r * 1.25 + 7;
+        for (let i = 0; i < 4; i++) {
+          c.rotate(Math.PI / 2);
+          c.beginPath();
+          c.moveTo(q * 0.35, -q);
+          c.lineTo(q, -q);
+          c.lineTo(q, -q * 0.35);
+          c.stroke();
+        }
+        c.restore();
+      } else if (g.suit.missileCool <= 0 && g.missileLocks.includes(e.id)) {
+        c.strokeStyle = "rgba(143,242,255,.75)";
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(on.x, on.y, r + 5, 0, 7);
+        c.stroke();
+      }
+      if (e.hp < e.maxHp || e === lock) {
+        const bw = Math.max(26, Math.min(120, r * 1.8));
+        c.fillStyle = "rgba(14,10,28,.7)";
+        c.fillRect(on.x - bw / 2, on.y - r - 17, bw, 4);
+        c.fillStyle = RED;
+        c.fillRect(on.x - bw / 2, on.y - r - 17, (bw * Math.max(0, e.hp)) / e.maxHp, 4);
+      }
+    }
+
+    // The Spire is always findable.
+    const away = Math.hypot(g.suit.pos.x, g.suit.pos.z);
+    const drained = g.enemies.some((e) => e.state === "drain" || e.kind === "warden");
+    if (away > 60) edge({ x: 0, y: 100, z: 0 }, drained ? "#ffa24a" : "rgba(143,242,255,.8)", 10, drained ? "Spire under attack" : "Spire");
+
+    if (hurt > 0 && from) {
+      const s = view.project(from);
+      const a = Math.atan2((s.y - cy) * (s.ahead ? 1 : -1), (s.x - cx) * (s.ahead ? 1 : -1));
+      c.strokeStyle = `rgba(255,70,90,${hurt.toFixed(2)})`;
+      c.lineWidth = 7;
+      c.beginPath();
+      c.arc(cx, cy, 74, a - 0.45, a + 0.45);
+      c.stroke();
+    }
+  }
+
+  return {
+    draw,
+    react,
+    clear() {
+      c.clearRect(0, 0, marks.width, marks.height);
+      lines.length = 0;
+      lineTime = 0;
+      hurt = 0;
+      $("wren").classList.remove("on");
+      $("hurt").style.opacity = "0";
+    },
+  };
+}

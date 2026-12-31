@@ -1,0 +1,233 @@
+import "./styles.css";
+import { isMuted, mood, play, setMuted, startAudio } from "./audio/sound.ts";
+import { DEFAULT_TUNING, DT } from "./data/tuning.ts";
+import { createView } from "./render/view.ts";
+import { begin, idleInput, newGame, step } from "./sim/game.ts";
+import { pilot, pilotShop } from "./sim/pilot.ts";
+import { WAVES } from "./data/waves.ts";
+import { startWave } from "./sim/waves.ts";
+import type { Game, Input } from "./types.ts";
+import { createDrawer } from "./ui/drawer.ts";
+import { createHud } from "./ui/hud.ts";
+import { createControls } from "./ui/input.ts";
+import { createPanels, type Screen } from "./ui/panels.ts";
+
+const $ = (id: string) => document.getElementById(id)!;
+// ?seed=7 repeats a run, ?quality=0..3 pins the detail, ?watch lets the autopilot play, ?wave=8 starts later.
+const query = new URLSearchParams(location.search);
+const number = (key: string) => (query.has(key) ? Number(query.get(key)) : undefined);
+const watching = query.has("watch");
+
+const tuning = { ...DEFAULT_TUNING };
+const box = $("game");
+const canvas = $("view") as HTMLCanvasElement;
+const freshSeed = () => number("seed") ?? Math.floor(Math.random() * 2 ** 31);
+
+/** The title screen shows the autopilot fighting a real wave. */
+function demo(): Game {
+  const d = newGame(3);
+  begin(d);
+  d.tuning.invulnerable = true;
+  d.wave = 2;
+  d.spawnClocks = [0.5, 2, 4];
+  return d;
+}
+
+let playing = false; // false on the title screen
+let paused = false;
+let game = demo();
+let auto: Input = idleInput();
+let left = 0; // real time not yet simulated
+const view = createView(canvas, game.city, number("quality"));
+const hud = createHud(view);
+
+const flying = () => playing && !paused && game.phase === "wave";
+const screen = (): Screen => (!playing ? "title" : paused ? "paused" : game.phase === "wave" || game.phase === "title" ? "none" : game.phase);
+
+const controls = createControls(canvas, {
+  active: flying,
+  lost: () => flying() && !watching && pause(),
+  touched: () => refresh(),
+});
+const panels = createPanels({
+  game: () => game,
+  begin: () => start(),
+  resume: () => resume(),
+  quit() {
+    playing = false;
+    paused = false;
+    game = demo();
+    auto = idleInput();
+    view.reset();
+    hud.clear();
+    refresh();
+  },
+  changed: () => afterChoice(),
+});
+const drawer = createDrawer(tuning, {
+  game: () => game,
+  changed: () => afterChoice(),
+  info() {
+    const s = game.suit;
+    const v = view.stats();
+    return `${Math.round(fps)} fps, ${v.calls} draw calls, detail ${3 - v.quality}\n${game.phase}, ${s.mode}, ${game.enemies.length} drones\nat ${[s.pos.x, s.pos.y, s.pos.z].map((n) => n.toFixed(0)).join(", ")}`;
+  },
+});
+
+function refresh() {
+  const now = screen();
+  box.classList.toggle("by-touch", controls.touch);
+  $("hud").hidden = !playing;
+  $("touch").hidden = !controls.touch || now !== "none";
+  $("b-mute").classList.toggle("muted", isMuted());
+  for (const id of ["flight", "chips"]) $(id).hidden = now !== "none";
+  panels.draw(now, controls.touch);
+  if (now !== "none" && document.pointerLockElement) document.exitPointerLock();
+}
+
+function start() {
+  startAudio();
+  game = newGame(freshSeed());
+  game.tuning = tuning; // shared with the drawer, so changes apply at once
+  const wave = Math.min(WAVES.length, Math.max(1, number("wave") ?? 1));
+  if (wave > 1) startWave(game, wave - 1);
+  else begin(game);
+  playing = true;
+  paused = false;
+  left = 0;
+  auto = { ...idleInput(), yaw: game.suit.yaw };
+  Object.assign(controls.look, { yaw: game.suit.yaw, pitch: 0 });
+  controls.release();
+  view.reset();
+  hud.clear();
+  refresh();
+  if (!watching) controls.capture();
+}
+
+function pause() {
+  if (!flying()) return;
+  paused = true;
+  controls.release();
+  refresh();
+}
+
+function resume() {
+  if (!paused) return;
+  paused = false;
+  startAudio();
+  refresh();
+  if (!watching) controls.capture();
+}
+
+function afterChoice() {
+  report();
+  // Skipping a wave from the paused drawer moves on, so it is no longer a pause.
+  if (game.phase !== "wave") paused = false;
+  if (flying()) {
+    controls.release();
+    view.reset();
+    if (!drawer.open() && !watching) controls.capture();
+  }
+  refresh();
+}
+
+/** Hands what just happened to sound, light and the HUD. */
+function report() {
+  const events = game.events.splice(0);
+  view.react(events);
+  if (!playing) return;
+  hud.react(events);
+  for (const e of events) if (e.type !== "say") play(e.type, e.pos, game.suit.pos, e.kind);
+}
+
+function mute() {
+  setMuted(!isMuted());
+  $("b-mute").classList.toggle("muted", isMuted());
+}
+
+function fullscreen() {
+  const on = !!document.fullscreenElement || box.classList.contains("fill");
+  if (on) {
+    box.classList.remove("fill");
+    if (document.fullscreenElement) void document.exitFullscreen();
+    return;
+  }
+  // Fill the page anyway, for browsers and frames that refuse real fullscreen.
+  box.classList.add("fill");
+  box.requestFullscreen?.().catch(() => {});
+}
+document.addEventListener("fullscreenchange", () => box.classList.toggle("fill", !!document.fullscreenElement));
+
+const tune = () => {
+  drawer.toggle();
+  if (drawer.open()) pause();
+};
+$("b-pause").addEventListener("click", () => (paused ? resume() : pause()));
+$("b-mute").addEventListener("click", mute);
+$("b-full").addEventListener("click", fullscreen);
+$("b-tune").addEventListener("click", tune);
+addEventListener("keydown", (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === "KeyP" || e.code === "Escape") paused ? resume() : pause();
+  if (e.code === "KeyM") mute();
+  if (e.code === "KeyF") fullscreen();
+  if (e.code === "KeyT" && playing) tune();
+});
+
+let last = performance.now();
+let fps = 60;
+let shown = screen();
+let ended = 0;
+function loop(now: number) {
+  requestAnimationFrame(loop);
+  const real = Math.max(0, (now - last) / 1000);
+  last = now;
+  if (real > 0) fps += (1 / real - fps) * 0.06;
+  const dt = Math.min(0.1, real);
+  const live = (playing && !paused && game.phase === "wave") || !playing;
+  if (live) {
+    left += dt;
+    while (left >= DT) {
+      left -= DT;
+      const robot = !playing || watching;
+      if (robot) auto = pilot(game, auto);
+      step(game, robot ? auto : controls.read());
+      if (!playing && game.phase !== "wave") {
+        game = demo();
+        view.reset();
+      }
+    }
+    report();
+  }
+  if (watching && playing && (game.phase === "levelup" || game.phase === "shop") && (ended += dt) > 1.5) {
+    ended = 0;
+    pilotShop(game);
+    report();
+  }
+  const robot = !playing || watching;
+  const look = robot ? game.suit : controls.look;
+  const over = game.phase === "gameover" || game.phase === "victory";
+  view.draw(game, { yaw: look.yaw, pitch: look.pitch, alpha: live ? left / DT : 1, dt, cinematic: !playing || over, frozen: !live && !over });
+  if (playing) {
+    if (live) hud.draw(game, dt);
+    const near = game.enemies.filter((e) => Math.hypot(e.pos.x - game.suit.pos.x, e.pos.z - game.suit.pos.z) < 130).length;
+    const s = game.suit;
+    mood({
+      playing: live,
+      speed: Math.hypot(s.vel.x, s.vel.y, s.vel.z),
+      lance: game.lance.on,
+      draining: game.enemies.some((e) => e.state === "drain" || e.kind === "warden"),
+      danger: Math.min(1, near / 12 + (s.hp < 40 ? 0.35 : 0)),
+    });
+  }
+  drawer.refresh();
+  const next = screen();
+  if (next !== shown) {
+    shown = next;
+    if (next !== "none") hud.clear();
+    controls.release();
+    refresh();
+  }
+}
+refresh();
+requestAnimationFrame(loop);
