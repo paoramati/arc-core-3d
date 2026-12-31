@@ -40,7 +40,7 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
   scene.add(sun, rim, buildSky(), buildGround(), buildTowers(city));
   const spire = buildSpire();
   const suit = buildSuit();
-  scene.add(spire.group, suit.root);
+  scene.add(spire.group, suit.root, ...suit.flames);
 
   const drones = {} as Record<EnemyKind, { body: ReturnType<typeof buildPool>; glow: ReturnType<typeof buildPool> }>;
   const hull = haze(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x1a1020 }));
@@ -173,6 +173,41 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
           for (let i = 0; i < 4; i++) rings.add(p, 20 + i * 22, 1 + i * 0.3, i % 2 ? DANGER : EMBER);
           shake = 1;
           break;
+        case "ignite":
+          suit.burst("ignite", 0.24);
+          rings.add(p, 6, 0.3, CYAN);
+          shake = Math.max(shake, 0.28);
+          break;
+        case "roll":
+        case "flip":
+        case "rise":
+          rings.add(p, 4.5, 0.3, CYAN);
+          break;
+        case "comet":
+          rings.add(p, 8, 0.35, CYAN);
+          shake = Math.max(shake, 0.25);
+          break;
+        case "strike":
+          particles.burst(p, 26, 38, EMBER, 1.1, 0.5);
+          particles.burst(p, 3, 1, WHITE, 7, 0.14);
+          rings.add(p, 10 + e.size * 2, 0.4, WHITE);
+          rings.add(p, 18 + e.size * 2, 0.55, EMBER);
+          shake = Math.max(shake, 0.75);
+          break;
+        case "deflect":
+          particles.burst(p, 8, 20, CYAN, 0.8, 0.3);
+          rings.add(p, 3, 0.2, WHITE);
+          break;
+        case "perfect":
+          rings.add(p, 9, 0.4, CYAN);
+          break;
+        case "slam":
+          suit.burst("land", 0.3);
+          rings.add(p, 26, 0.6, CYAN, true);
+          rings.add(p, 15, 0.4, WHITE, true);
+          particles.burst(p, 36, 24, SMOKE, 3, 0.9);
+          shake = Math.max(shake, 0.7);
+          break;
         case "win":
           for (let i = 0; i < 5; i++) rings.add({ x: 0, y: 30 + i * 40, z: 0 }, 160, 1.6 + i * 0.3, CYAN, true);
           break;
@@ -190,7 +225,7 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
 
     // Camera.
     const boosting = s.mode === "boost" ? 1 : 0;
-    wide += ((calm.matches ? 0 : boosting + (s.dashTime > 0 ? 0.8 : 0)) - wide) * (1 - Math.exp(-5 * f.dt));
+    wide += ((calm.matches ? 0 : boosting + (s.dashTime > 0 ? 0.8 : s.move?.kind === "comet" ? 1.3 : 0)) - wide) * (1 - Math.exp(-5 * f.dt));
     if (f.cinematic) {
       const a = time * 0.09 + 0.6;
       const d = 7.5 + Math.sin(time * 0.17) * 2.2;
@@ -247,8 +282,8 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
       smokeClock += dt;
       while (smokeClock > 0.02) {
         smokeClock -= 0.02;
-        if (alive && (boosting || s.dashTime > 0))
-          for (const foot of suit.feet()) particles.add(foot, { x: s.vel.x * 0.3 + (Math.random() - 0.5) * 3, y: s.vel.y * 0.3 + (Math.random() - 0.5) * 3, z: s.vel.z * 0.3 + (Math.random() - 0.5) * 3 }, [0.2, 0.6, 1.1], 0.55, 0.3);
+        if (alive)
+          for (const { at: p, out, power } of suit.exhaust()) particles.add(p, { x: s.vel.x * 0.4 + out.x * 16, y: s.vel.y * 0.4 + out.y * 16, z: s.vel.z * 0.4 + out.z * 16 }, [0.12, 0.42, 0.85], 0.3 + power * 0.2, 0.22);
         if (s.skim > 0) particles.add({ x: pos.x + (Math.random() - 0.5) * 4, y: pos.y + (Math.random() - 0.5) * 4, z: pos.z + (Math.random() - 0.5) * 4 }, { x: s.vel.x * 0.92, y: s.vel.y * 0.92, z: s.vel.z * 0.92 }, CYAN, 0.5, 0.35, 0);
         for (const m of g.missiles) if (m.age > 0) {
           particles.add(m.pos, { x: Math.random() - 0.5, y: Math.random() - 0.5, z: Math.random() - 0.5 }, SMOKE, 0.9, 0.75, 1, 1.6);

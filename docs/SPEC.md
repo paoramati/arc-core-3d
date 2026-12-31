@@ -20,16 +20,16 @@ The 2D prototype proved the wave-and-upgrade loop. It cannot give the feeling of
 | --- | --- | --- |
 | Speed near things | Reward flying close to walls | Empty skies, long sightlines with nothing in them |
 | Pressure, not chores | Threaten something you must return to | Waves you can win by running away |
-| Read it at a glance | Friendly is cyan and ivory, hostile is red and magenta, always | Decorative use of those colours |
+| Read it at a glance | Friendly light is cyan, hostile light is red and magenta. The suit's eyes are the only exception | Decorative use of those colours |
 | Instant | One small bundle, everything made in code | Models, textures, audio files, loading screens |
 
 ## Setting and look
 
 Meridian is an island city at dusk. The **Spire** at its centre powers it. Drones called **the Hollow** arrive every evening to drain it.
 
-The suit is the **Kestrel**: ivory ceramic plates, burnt-orange trim, folding wing vanes, and the Arc Core mounted **on the spine**. The camera sits behind the player, so the core is always in view, and its brightness is the energy gauge. The onboard assistant is **WREN**, which speaks in short lines of text.
+The suit is the **Kestrel**: black plate with orange edges, four slanted red eyes, short back blades that open in flight, and the Arc Core mounted **on the spine**. The camera sits behind the player, so the core is always in view, and its brightness is the energy gauge. It is cel-shaded in three steps with a thin inked outline, and that is as far as the drawn look goes. The onboard assistant is **WREN**, which speaks in short lines of text.
 
-> Changed from v1. The crimson-and-gold suit with a chest reactor and a J.A.R.V.I.S. assistant was Marvel's design. The Kestrel is our own, and a core on the back does a job that a core on the chest could not.
+The Kestrel is our own design. It should not drift towards an existing character from film, comics, games or anime.
 
 The city's lights follow the Spire's health. As it drains, districts go dark, so the player can see they are losing without reading a bar.
 
@@ -65,6 +65,30 @@ The simulation runs at a fixed 60 steps per second. Rendering interpolates betwe
 - **Skim**: boosting within 9 m of a building recharges Arc Energy quickly. This is the main reason to fly dangerously.
 - **Collision**: the suit is a 1.6 m sphere against axis-aligned boxes. It slides along surfaces and never sticks or passes through. Scraping does no damage.
 - **Airspace**: a 330 m radius and a 230 m ceiling. Past it, WREN warns and a growing force turns you back. There is no invisible wall.
+
+### Thrust you can see
+
+The suit has jets in its shins, calves, forearms, shoulders, back and chest. They are not decoration on a timer. Each frame the suit works out the push acting on it, swings its arms and legs so their exhaust points the other way, and lights only the jets that help.
+
+- Strafe left and the right side fires. Climb and everything points down.
+- Lighting Boost kicks: a jolt of speed and a flare from every rear jet.
+- Releasing Boost throws the chest back and fires the **chest** and forearms forwards to brake.
+- Hitting a roof or street faster than 34 m/s is a **hard landing**: a crouch, and a shockwave that hurts drones within 14 m.
+
+## Moves
+
+| Move | What it does | Touch, right thumb | Keyboard |
+| --- | --- | --- | --- |
+| **Roll** | Slides sideways without losing speed. Bats nearby orbs back at the Hollow | Flick left or right | Double-tap A or D |
+| **Flip** | Somersaults and comes out flying the other way, view and all | Flick down | Double-tap S |
+| **Comet** | Homes in on the locked drone, strikes feet first and springs off | Flick up | R, or double-tap W |
+| **Rise** | Corkscrews straight up. Also what Comet does with nothing to hit | Flick up | Double-tap Space |
+
+- A flick is short, fast and straight. A slower drag only aims, and a flick never moves the aim.
+- Each move has a moment of invulnerability. Dodging a real hit with it is a **clean dodge**: energy back and a beat of slow motion.
+- Moves share a short rest. Repeating the same one rests longer.
+- **Flow**: mixing moves builds up to five levels, each worth 6% damage. It fades after four seconds.
+- A Comet that kills readies the next move at once, so strikes can chain through a pack.
 
 ### Camera
 
@@ -166,13 +190,13 @@ Quality steps down by itself (glow first, then resolution) when frames run slow.
 
 Test what a player could notice, never mesh structure or private helpers.
 
-- **Simulation (Node)**: flight modes, dash timing, sliding collision, airspace, energy, lock rules, walls blocking shots, each drone's behaviour, Spire loss, wave end, banking, Armory maths, determinism, and scripted pilots that play whole runs: a sharp one wins, a clumsy one loses, one that only flees loses the Spire.
+- **Simulation (Node)**: flight modes, dash timing, moves, flow, sliding collision, airspace, energy, lock rules, walls blocking shots, each drone's behaviour, Spire loss, wave end, banking, Armory maths, determinism, and scripted pilots that play whole runs: a sharp one wins, a clumsy one loses, one that only flees loses the Spire.
 - **Browser (Playwright)**: loads with no errors, starts, pauses, tunes, reaches the Armory, and works at phone size with touch.
 - **By hand**: does flying feel good, is it 60 fps on a real phone.
 
 ## Out of scope
 
-Open-world streaming, missions, melee, full flight-sim physics, imported assets, saves, accounts, leaderboards, multiplayer.
+Open-world streaming, missions, melee combos, full flight-sim physics, imported assets, saves, accounts, leaderboards, multiplayer.
 
 ## Playtest shortcuts
 

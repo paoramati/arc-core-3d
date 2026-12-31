@@ -21,6 +21,8 @@ export function startWave(g: Game, index: number) {
   g.suit.overheated = false;
   g.suit.missileCool = 0;
   g.suit.invuln = 1;
+  g.suit.evade = 0;
+  g.suit.move = null;
   emit(g, "wave", g.suit.pos);
   say(g, wave.brief);
 }
@@ -86,6 +88,7 @@ export function endWave(g: Game) {
   g.cells = [];
   g.portals = [];
   g.lance.on = false;
+  g.suit.flow = 0;
   g.lock = 0;
   g.missileLocks = [];
   if (g.wave >= WAVES.length - 1) {

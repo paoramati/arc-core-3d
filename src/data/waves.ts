@@ -18,7 +18,7 @@ const g = (kind: EnemyKind, count: number, first: number, every: number): Group 
 
 // TWEAK ME: what arrives, and when.
 export const WAVES: Wave[] = [
-  { name: "First light", length: 40, brief: "Mites. Get one near the reticle and shoot.", groups: [g("mite", 5, 1, 6)] },
+  { name: "First light", length: 40, brief: "Mites. Shoot them, or strike them with a comet.", groups: [g("mite", 5, 1, 6)] },
   {
     name: "Crossfire",
     length: 45,

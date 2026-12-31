@@ -18,6 +18,7 @@ const query = new URLSearchParams(location.search);
 const number = (key: string) => (query.has(key) ? Number(query.get(key)) : undefined);
 const watching = query.has("watch");
 
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 const tuning = { ...DEFAULT_TUNING };
 const box = $("game");
 const canvas = $("view") as HTMLCanvasElement;
@@ -37,6 +38,7 @@ let playing = false; // false on the title screen
 let paused = false;
 let game = demo();
 let auto: Input = idleInput();
+let slow = 0; // seconds of slow motion left
 let left = 0; // real time not yet simulated
 const view = createView(canvas, game.city, number("quality"));
 const hud = createHud(view);
@@ -70,7 +72,7 @@ const drawer = createDrawer(tuning, {
   info() {
     const s = game.suit;
     const v = view.stats();
-    return `${Math.round(fps)} fps, ${v.calls} draw calls, detail ${3 - v.quality}\n${game.phase}, ${s.mode}, ${game.enemies.length} drones\nat ${[s.pos.x, s.pos.y, s.pos.z].map((n) => n.toFixed(0)).join(", ")}`;
+    return `${Math.round(fps)} fps, ${v.calls} draw calls, detail ${3 - v.quality}\n${game.phase}, ${s.mode}, ${game.enemies.length} drones\nat ${[s.pos.x, s.pos.y, s.pos.z].map((n) => n.toFixed(0)).join(", ")}, facing ${((Math.round((-controls.look.yaw * 180) / Math.PI) % 360) + 360) % 360}°`;
   },
 });
 
@@ -82,7 +84,7 @@ function refresh() {
   $("b-mute").classList.toggle("muted", isMuted());
   for (const id of ["flight", "chips"]) $(id).hidden = now !== "none";
   panels.draw(now, controls.touch);
-  if (now !== "none" && document.pointerLockElement) document.exitPointerLock();
+  if (now !== "none") controls.free();
 }
 
 function start() {
@@ -96,7 +98,7 @@ function start() {
   paused = false;
   left = 0;
   auto = { ...idleInput(), yaw: game.suit.yaw };
-  Object.assign(controls.look, { yaw: game.suit.yaw, pitch: 0 });
+  controls.face(game.suit.yaw);
   controls.release();
   view.reset();
   hud.clear();
@@ -135,6 +137,12 @@ function afterChoice() {
 function report() {
   const events = game.events.splice(0);
   view.react(events);
+  for (const e of events) {
+    // A moment of slow motion after a clean dodge or a solid hit.
+    if (e.type === "perfect") slow = Math.max(slow, 0.3);
+    if (e.type === "strike") slow = Math.max(slow, 0.14);
+    if (e.type === "flip" && playing && !watching) controls.swing(Math.PI);
+  }
   if (!playing) return;
   hud.react(events);
   for (const e of events) if (e.type !== "say") play(e.type, e.pos, game.suit.pos, e.kind);
@@ -186,7 +194,8 @@ function loop(now: number) {
   const dt = Math.min(0.1, real);
   const live = (playing && !paused && game.phase === "wave") || !playing;
   if (live) {
-    left += dt;
+    slow = Math.max(0, slow - dt);
+    left += dt * (slow > 0 && playing && !still.matches ? 0.3 : 1);
     while (left >= DT) {
       left -= DT;
       const robot = !playing || watching;

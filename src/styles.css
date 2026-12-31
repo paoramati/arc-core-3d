@@ -242,6 +242,16 @@ input:focus-visible {
 #wren.urgent {
   background: rgba(150, 18, 44, 0.86);
 }
+#flow {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 82px);
+  transform: translateX(-50%);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--orange);
+  white-space: nowrap;
+}
 #flight {
   position: absolute;
   bottom: var(--b);
@@ -657,7 +667,15 @@ button.card:hover,
   min-height: 32px;
 }
 
+@media (max-width: 900px) {
+  #c-move {
+    display: none;
+  }
+}
 @media (max-width: 640px) {
+  #game:not(.by-touch) #flight {
+    display: none;
+  }
   .vitals {
     width: 34vw;
   }

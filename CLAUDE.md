@@ -17,7 +17,8 @@ If someone sounds non-technical or unsure, offer a guided session (the `start-se
 - Drawing and sound react to simulation events. They never change game state.
 - Numbers worth playing with go in `src/data/`, marked `TWEAK ME`.
 - Everything is made in code. No model, image or audio files.
-- Friendly light is cyan, hostile light is red or pink. Do not mix them.
+- Friendly light is cyan, hostile light is red or pink. Do not mix them. The one exception is the Kestrel's red eyes.
+- The Kestrel is our own design. Do not move it towards any existing film, comic, game or anime character.
 - Never bind Ctrl. Ctrl+W closes the tab.
 - When behaviour changes, change `docs/SPEC.md` in the same pull request.
 

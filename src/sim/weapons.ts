@@ -1,12 +1,12 @@
 // Everything the suit fires.
-import { DT, ENEMIES, WEAPONS } from "../data/tuning.ts";
+import { DT, ENEMIES, MOVES, WEAPONS } from "../data/tuning.ts";
 import type { Enemy, Game, Input, V3 } from "../types.ts";
 import { castRay } from "./city.ts";
 import { emit, say } from "./events.ts";
 import { find, missileSlots } from "./targeting.ts";
 import { add, advance, copy, dist, dot, forward, len, mix, norm, random, rightOf, scale, segmentDistance, sub, v } from "./vec.ts";
 
-const power = (g: Game) => 1 + g.stats.output / 100;
+export const power = (g: Game) => (1 + g.stats.output / 100) * (1 + g.suit.flow * MOVES.flowDamage);
 const rate = (g: Game) => 1 + g.stats.cycle / 100;
 
 /** Hits a drone. `from` is the direction the shot travels, which matters for Siege armour. */

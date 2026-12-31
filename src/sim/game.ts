@@ -13,7 +13,7 @@ const CITY = buildCity();
 
 export const idleInput = (): Input => ({
   moveX: 0, moveY: 0, rise: 0, boost: false, dash: false, fire: false,
-  autoFire: false, lance: false, missile: false, yaw: 0, pitch: 0,
+  autoFire: false, lance: false, missile: false, move: null, yaw: 0, pitch: 0,
 });
 
 export function newGame(seed: number, tuning: Tuning = DEFAULT_TUNING): Game {
@@ -27,7 +27,7 @@ export function newGame(seed: number, tuning: Tuning = DEFAULT_TUNING): Game {
       pos: v(110, 118, 166), prev: v(110, 118, 166), vel: v(), yaw: 0.585, pitch: 0, mode: "hover",
       hp: SUIT_HP, energy: 100, energyWait: 0, overheated: false, invuln: 0,
       dashTime: 0, dashCool: 0, dashDir: v(0, 0, -1),
-      boltCool: 0, boltSide: 1, missileCool: 0, skim: 0, sinceHurt: 99,
+      boltCool: 0, boltSide: 1, missileCool: 0, skim: 0, move: null, moveCool: 0, lastMove: null, evade: 0, flow: 0, flowTime: 0, landed: 0, sinceHurt: 99,
     },
     stats: { hull: 0, output: 0, cycle: 0, speed: 0, tractor: 0, repair: 0 },
     marks: { bolts: 1, lance: 1, missiles: 1, thrusters: 1 },

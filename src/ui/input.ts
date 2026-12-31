@@ -1,8 +1,10 @@
 // Turns keys, mouse and fingers into one Input record.
-import type { Input } from "../types.ts";
+import type { Input, MoveKind } from "../types.ts";
 
 const LOOK = 0.0022; // TWEAK ME: radians per pixel of mouse
 const TOUCH_LOOK = 0.0062; // TWEAK ME: radians per pixel of finger
+const FLICK = 0.75; // TWEAK ME: pixels per millisecond for a drag to count as a flick
+const TAP_GAP = 260; // milliseconds between the two taps of a double-tap
 const RING = 52; // pixels the stick travels before it boosts
 
 export interface Controls {
@@ -10,6 +12,12 @@ export interface Controls {
   look: { yaw: number; pitch: number };
   release(): void;
   capture(): void;
+  /** Lets go of the mouse on purpose, which is not the same as losing it. */
+  free(): void;
+  /** Points the view, cancelling any swing. */
+  face(yaw: number): void;
+  /** Swings the view round over a moment, for flips. */
+  swing(angle: number): void;
   touch: boolean;
 }
 
@@ -18,11 +26,15 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export function createControls(view: HTMLElement, hooks: { active: () => boolean; lost: () => void; touched: (on: boolean) => void }): Controls {
   const look = { yaw: 0, pitch: 0 };
   const keys = new Set<string>();
-  const press = { dash: false, missile: false };
+  const press = { dash: false, missile: false, move: null as MoveKind | null };
+  const taps = new Map<string, number>();
+  let swinging = 0;
+  const DOUBLE: Record<string, MoveKind> = { KeyA: "rollLeft", ArrowLeft: "rollLeft", KeyD: "rollRight", ArrowRight: "rollRight", KeyS: "flip", ArrowDown: "flip", KeyW: "comet", ArrowUp: "comet", Space: "rise" };
   const mouse = { fire: false, lance: false };
   const held = { lance: false, up: false, down: false };
   const stick = { id: -1, x: 0, y: 0, mx: 0, my: 0, boost: false };
-  const lookers = new Map<number, { x: number; y: number }>();
+  const lookers = new Map<number, { x: number; y: number; x0: number; y0: number; t0: number; yaw: number; pitch: number }>();
+  const watch = (e: PointerEvent) => lookers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, ...look });
   let locked = false;
 
   const turn = (dx: number, dy: number, k: number) => {
@@ -32,7 +44,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
   const letGo = () => {
     keys.clear();
     lookers.clear();
-    Object.assign(press, { dash: false, missile: false });
+    Object.assign(press, { dash: false, missile: false, move: null });
     Object.assign(mouse, { fire: false, lance: false });
     Object.assign(held, { lance: false, up: false, down: false });
     Object.assign(stick, { id: -1, mx: 0, my: 0, boost: false });
@@ -47,6 +59,14 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     if (!e.repeat) {
       if (e.code.startsWith("Shift")) press.dash = true;
       if (e.code === "KeyQ") press.missile = true;
+      if (e.code === "KeyR") press.move = "comet";
+      const move = DOUBLE[e.code];
+      if (move) {
+        if (e.timeStamp - (taps.get(e.code) ?? -1e9) < TAP_GAP) {
+          press.move = move;
+          taps.delete(e.code);
+        } else taps.set(e.code, e.timeStamp);
+      }
     }
     keys.add(e.code);
   });
@@ -83,7 +103,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     if (e.clientX < innerWidth * 0.45 && stick.id < 0) {
       Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, mx: 0, my: 0, boost: false });
       drawStick();
-    } else lookers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    } else watch(e);
   });
   addEventListener("mouseup", (e) => {
     if (e.button === 0) mouse.fire = false;
@@ -111,6 +131,20 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     }
   });
   const lift = (e: PointerEvent) => {
+    const from = lookers.get(e.pointerId);
+    if (from && e.type === "pointerup") {
+      // Short, fast and mostly one way is a flick. Anything slower was aiming.
+      const dx = e.clientX - from.x0;
+      const dy = e.clientY - from.y0;
+      const far = Math.hypot(dx, dy);
+      const time = Math.max(1, e.timeStamp - from.t0);
+      const straight = Math.max(Math.abs(dx), Math.abs(dy)) > Math.min(Math.abs(dx), Math.abs(dy)) * 1.6;
+      if (far > 44 && time < 230 && far / time > FLICK && straight) {
+        press.move = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "rollRight" : "rollLeft") : dy < 0 ? "comet" : "flip";
+        // Give back the turn the flick caused.
+        Object.assign(look, { yaw: from.yaw, pitch: from.pitch });
+      }
+    }
     lookers.delete(e.pointerId);
     if (e.pointerId === stick.id) {
       Object.assign(stick, { id: -1, mx: 0, my: 0, boost: false });
@@ -138,7 +172,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
       el.setPointerCapture(e.pointerId);
       el.classList.add("on");
       // Dragging from a weapon button also aims, so one thumb can do both.
-      if (aims) lookers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (aims) watch(e);
       down();
     });
     for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => (el.classList.remove("on"), up()));
@@ -160,6 +194,16 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     look,
     touch: matchMedia("(pointer: coarse)").matches,
     release: letGo,
+    free() {
+      // The browser confirms this late. Forget the lock now, or a quick resume would look like losing the mouse and pause again.
+      locked = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+    },
+    face(yaw) {
+      swinging = 0;
+      Object.assign(look, { yaw, pitch: 0 });
+    },
+    swing: (angle) => void (swinging += angle),
     capture() {
       if (api.touch || document.pointerLockElement === view) return;
       try {
@@ -168,6 +212,9 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
       } catch {}
     },
     read() {
+      const part = Math.abs(swinging) < 0.01 ? swinging : swinging * 0.13;
+      look.yaw += part;
+      swinging -= part;
       const input: Input = {
         moveX: stick.mx || axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]),
         moveY: stick.my || axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]),
@@ -175,6 +222,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
         boost: stick.boost || keys.has("ShiftLeft") || keys.has("ShiftRight"),
         dash: press.dash,
         missile: press.missile,
+        move: press.move,
         fire: mouse.fire,
         autoFire: api.touch,
         lance: mouse.lance || held.lance || keys.has("KeyE"),
@@ -183,6 +231,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
       };
       press.dash = false;
       press.missile = false;
+      press.move = null;
       return input;
     },
   };

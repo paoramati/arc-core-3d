@@ -1,8 +1,10 @@
 // How the suit moves.
-import { DT, FLIGHT } from "../data/tuning.ts";
+import { DT, FLIGHT, MOVES } from "../data/tuning.ts";
 import type { Game, Input, V3 } from "../types.ts";
 import { castRay, collide, nearestWall } from "./city.ts";
 import { emit } from "./events.ts";
+import { runMove, startMove } from "./moves.ts";
+import { blast } from "./weapons.ts";
 import { add, advance, clamp, copy, forward, len, mix, norm, rightOf, scale, v } from "./vec.ts";
 
 /** Where the camera wants to be, before walls get in the way. Aiming uses it too, so shots go where the reticle points. */
@@ -33,20 +35,34 @@ export function fly(g: Game, input: Input) {
   s.dashCool = Math.max(0, s.dashCool - DT);
   s.dashTime = Math.max(0, s.dashTime - DT);
   s.sinceHurt += DT;
+  s.evade = Math.max(0, s.evade - DT);
+  s.moveCool = Math.max(0, s.moveCool - DT);
+  s.landed = Math.max(0, s.landed - DT);
+  s.flowTime -= DT;
+  if (s.flowTime <= 0) s.flow = 0;
 
   const move = moveDirection(input);
   const look = forward(input.yaw, input.pitch);
-  if (input.dash && s.dashCool <= 0) {
+  if (input.move) startMove(g, input.move, look);
+  if (input.dash && s.dashCool <= 0 && !s.move) {
     s.dashDir = len(move) > 0.2 ? norm(move) : look;
     s.dashTime = FLIGHT.dashTime;
     s.invuln = FLIGHT.dashInvuln;
+    s.evade = FLIGHT.dashInvuln;
     s.dashCool = FLIGHT.dashCooldown * (g.marks.thrusters >= 2 ? 0.7 : 1);
     emit(g, "dash", s.pos);
   }
 
-  s.mode = input.boost && s.dashTime <= 0 ? "boost" : "hover";
+  const before = s.mode;
+  s.mode = input.boost && s.dashTime <= 0 && !s.move ? "boost" : "hover";
+  if (s.mode === "boost" && before === "hover" && s.dashCool < FLIGHT.dashCooldown - 0.5) {
+    // Lighting the boosters kicks. A tap that dashed has already had its kick.
+    s.vel = add(s.vel, look, MOVES.ignite);
+    emit(g, "ignite", s.pos);
+  }
   const pace = 1 + g.stats.speed / 100;
-  if (s.dashTime > 0) {
+  if (s.move) runMove(g);
+  else if (s.dashTime > 0) {
     s.vel = scale(s.dashDir, FLIGHT.dashSpeed);
   } else {
     let want: V3;
@@ -63,7 +79,15 @@ export function fly(g: Game, input: Input) {
     s.vel = mix(s.vel, want, 1 - Math.exp(-grip * DT));
   }
   advance(s.pos, s.vel, DT);
+  const falling = s.vel.y;
   collide(g.city, s.pos, s.vel, FLIGHT.radius);
+  if (falling < -MOVES.slamSpeed && s.vel.y > falling * 0.3 && s.landed <= 0) {
+    // Come down hard on a roof or a street and the ground knows about it.
+    s.landed = 0.5;
+    s.vel = scale(s.vel, 0.25);
+    blast(g, s.pos, MOVES.slamRadius, MOVES.slamDamage);
+    emit(g, "slam", v(s.pos.x, s.pos.y - FLIGHT.radius, s.pos.z));
+  }
 
   const speed = len(s.vel);
   g.tally.topSpeed = Math.max(g.tally.topSpeed, speed);

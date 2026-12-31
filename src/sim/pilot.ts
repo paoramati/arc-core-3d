@@ -48,7 +48,11 @@ export function pilot(g: Game, last: Input, sloppy = false): Input {
   input.missile = g.missileLocks.length >= (tough ? 1 : 3) && s.missileCool <= 0 && (!sloppy || g.time % 9 < 1);
   const charge = g.enemies.some((e) => e.state === "charge" && dist(e.pos, s.pos) < 45);
   const orb = g.orbs.some((o) => dist(o.pos, s.pos) < 14 && dot(sub(s.pos, o.pos), o.vel) > 0);
-  if ((charge || orb) && !sloppy && s.dashCool <= 0) {
+  if (orb && !sloppy && s.moveCool <= 0 && !s.move) {
+    input.move = s.lastMove === "rollLeft" ? "rollRight" : "rollLeft";
+  } else if (!sloppy && s.moveCool <= 0 && !s.move && sees && target && d < 45 && (target.kind === "mite" || target.kind === "interceptor") && s.lastMove !== "comet") {
+    input.move = "comet";
+  } else if ((charge || orb) && !sloppy && s.dashCool <= 0) {
     input.dash = true;
     if (len(v(input.moveX, 0, input.moveY)) < 0.2) input.moveX = 1;
   }

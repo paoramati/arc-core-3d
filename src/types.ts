@@ -22,6 +22,9 @@ export type WeaponId = "bolts" | "lance" | "missiles" | "thrusters";
 export type EnemyKind = "mite" | "interceptor" | "lancer" | "siege" | "warden" | "pylon";
 export type Rarity = "common" | "rare" | "prime";
 
+/** Acrobatics, named by the flick that starts them. */
+export type MoveKind = "rollLeft" | "rollRight" | "flip" | "rise" | "comet";
+
 /** One step of player intent. `dash` and `missile` are true only on the step they are pressed. */
 export interface Input {
   moveX: number;
@@ -33,6 +36,7 @@ export interface Input {
   autoFire: boolean;
   lance: boolean;
   missile: boolean;
+  move: MoveKind | null;
   yaw: number;
   pitch: number;
 }
@@ -56,6 +60,15 @@ export interface Suit {
   boltSide: 1 | -1;
   missileCool: number;
   skim: number;
+  /** The move in progress. `time` counts up to `length`. */
+  move: { kind: MoveKind; time: number; length: number; dir: V3; target: number } | null;
+  moveCool: number;
+  lastMove: MoveKind | null;
+  /** While above zero, a dodged hit counts as a perfect evade. */
+  evade: number;
+  flow: number;
+  flowTime: number;
+  landed: number;
   sinceHurt: number;
 }
 
@@ -132,7 +145,7 @@ export interface Tuning {
   invulnerable: boolean;
 }
 
-export type SoundName = "bolt" | "missile" | "dash" | "hit" | "armour" | "shield" | "kill" | "boom" | "cell" | "hurt" | "evade" | "portal" | "aim" | "charge" | "orb" | "spire" | "overheat" | "level" | "buy" | "deny" | "wave" | "win" | "lose" | "crash" | "pylons";
+export type SoundName = "bolt" | "missile" | "dash" | "hit" | "armour" | "shield" | "kill" | "boom" | "cell" | "hurt" | "evade" | "portal" | "aim" | "charge" | "orb" | "spire" | "overheat" | "level" | "buy" | "deny" | "wave" | "win" | "lose" | "crash" | "pylons" | "roll" | "flip" | "rise" | "comet" | "strike" | "deflect" | "perfect" | "ignite" | "slam";
 
 export type GameEvent =
   | { type: SoundName; pos: V3; size: number; kind?: EnemyKind }

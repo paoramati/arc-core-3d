@@ -16,9 +16,33 @@ const cone = (r: number, h: number, sides: number, top = 0) => new THREE.Cylinde
 const gem = (r: number) => new THREE.OctahedronGeometry(r);
 const hoop = (r: number, tube: number, sides: number) => new THREE.TorusGeometry(r, tube, 4, sides);
 
-/** Merges parts into one mesh with colours baked in, so a model costs one draw call. */
-export function assemble(parts: Part[]): THREE.BufferGeometry {
-  const all = parts.map(({ geo, colour, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1] }) => {
+/** A thin shell turned inside out. Only its far side shows, which reads as an inked edge. */
+function shell(g: THREE.BufferGeometry, width: number, ink: THREE.Color) {
+  const pos = g.getAttribute("position");
+  const normal = g.getAttribute("normal");
+  const sum = new Map<string, THREE.Vector3>();
+  const key = (i: number) => `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
+  for (let i = 0; i < pos.count; i++) {
+    const n = sum.get(key(i)) ?? new THREE.Vector3();
+    sum.set(key(i), n.add(new THREE.Vector3().fromBufferAttribute(normal, i)));
+  }
+  const out = g.clone();
+  const p = out.getAttribute("position");
+  const n = out.getAttribute("normal");
+  const c = out.getAttribute("color");
+  for (let i = 0; i < pos.count; i += 3)
+    [0, 2, 1].forEach((from, to) => {
+      const away = sum.get(key(i + from))!.clone().normalize();
+      p.setXYZ(i + to, pos.getX(i + from) + away.x * width, pos.getY(i + from) + away.y * width, pos.getZ(i + from) + away.z * width);
+      n.setXYZ(i + to, -away.x, -away.y, -away.z);
+      c.setXYZ(i + to, ink.r, ink.g, ink.b);
+    });
+  return out;
+}
+
+/** Merges parts into one mesh with colours baked in, so a model costs one draw call, outline included. */
+export function assemble(parts: Part[], outline = 0, ink = 0x000000): THREE.BufferGeometry {
+  const all = parts.flatMap(({ geo, colour, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1] }) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     g.applyMatrix4(
       new THREE.Matrix4().compose(
@@ -34,7 +58,7 @@ export function assemble(parts: Part[]): THREE.BufferGeometry {
     const data = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) data.set([c.r, c.g, c.b], i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(data, 3));
-    return g;
+    return outline ? [g, shell(g, outline, new THREE.Color(ink))] : [g];
   });
   return mergeGeometries(all);
 }
@@ -47,52 +71,96 @@ const both = (parts: Part[]): Part[] =>
     return [p, { ...p, at: [-x, y, z] as Triple, turn: [a, -b, -c] as Triple }];
   });
 
-const IVORY = 0xf2ead8;
-const SHADE = 0xb9b2a6;
-const ORANGE = 0xf08a24;
-const JOINT = 0x2b2f3a;
+const BLACK = 0x2a2c36;
+const COAL = 0x14151c;
+const ORANGE = 0xff6a13;
+const STEEL = 0x5b606e;
+const INK = 0x050508;
+const EDGE = 0.022;
 
-/** The Kestrel. The core sits on the spine, where the player can always see it. */
+/** The Kestrel: black plate, orange edges. The core sits on the spine, where the player can always see it. */
 export const kestrel = {
   torso: () =>
-    assemble([
-      { geo: cone(0.42, 0.85, 6, 0.62), colour: IVORY, at: [0, 0.35, 0], size: [1, 1, 0.72] },
-      { geo: cone(0.36, 0.4, 6, 0.4), colour: JOINT, at: [0, -0.2, 0], size: [1, 1, 0.75] },
-      { geo: box(0.5, 0.26, 0.42), colour: IVORY, at: [0, -0.42, 0] },
-      { geo: box(0.2, 0.62, 0.16), colour: JOINT, at: [0, 0.32, 0.4] },
-      // Head: a hawk's profile, crest swept back.
-      { geo: cone(0.2, 0.42, 5, 0.13), colour: IVORY, at: [0, 0.98, -0.02], size: [1, 1, 1.15] },
-      { geo: cone(0.1, 0.36, 4), colour: ORANGE, at: [0, 0.96, -0.3], turn: [-1.75, 0.78, 0] },
-      { geo: cone(0.09, 0.62, 3), colour: ORANGE, at: [0, 1.18, 0.24], turn: [1.15, 0, 0] },
-      ...both([
-        { geo: box(0.36, 0.24, 0.5), colour: ORANGE, at: [0.68, 0.68, 0.02], turn: [0, 0, -0.35] },
-        { geo: box(0.22, 0.5, 0.14), colour: SHADE, at: [0.27, 0.34, 0.36], turn: [0.1, 0, 0.18] },
+    assemble(
+      [
+        // Broad at the shoulder, narrow at the waist.
+        { geo: cone(0.3, 0.62, 6, 0.56), colour: BLACK, at: [0, 0.46, 0], size: [1, 1, 0.7] },
+        { geo: cone(0.24, 0.34, 6, 0.27), colour: COAL, at: [0, 0.02, 0], size: [1, 1, 0.8] },
+        { geo: cone(0.2, 0.34, 6, 0.34), colour: BLACK, at: [0, -0.26, 0], size: [1, 1, 0.75] },
+        { geo: box(0.16, 0.7, 0.2), colour: STEEL, at: [0, 0.4, 0.38] },
+        // Collar and chest vents, slanted like gills.
+        ...both([
+          { geo: box(0.07, 0.34, 0.1), colour: ORANGE, at: [0.17, 0.52, -0.4], turn: [0.16, 0, 0.5] },
+          { geo: box(0.05, 0.26, 0.1), colour: ORANGE, at: [0.3, 0.44, -0.36], turn: [0.16, 0, 0.5] },
+          { geo: box(0.4, 0.14, 0.3), colour: BLACK, at: [0.26, 0.8, 0.06], turn: [0, 0, -0.42] },
+          // Hip skirts.
+          { geo: box(0.1, 0.42, 0.34), colour: BLACK, at: [0.33, -0.36, 0.02], turn: [0, 0, 0.3] },
+          { geo: box(0.03, 0.36, 0.08), colour: ORANGE, at: [0.4, -0.38, -0.1], turn: [0, 0, 0.3] },
+          // Back boosters.
+          { geo: cone(0.16, 0.5, 6, 0.11), colour: STEEL, at: [0.27, 0.36, 0.42], turn: [-0.35, 0, 0.16] },
+        ]),
+        // Head: long, low and beaked, with swept fins behind.
+        { geo: cone(0.17, 0.3, 6, 0.12), colour: BLACK, at: [0, 1.0, 0.02], size: [0.95, 1, 1.3] },
+        { geo: cone(0.13, 0.42, 4), colour: COAL, at: [0, 0.95, -0.25], turn: [-1.85, 0.78, 0], size: [1, 1, 0.8] },
+        ...both([{ geo: cone(0.07, 0.62, 3), colour: ORANGE, at: [0.12, 1.12, 0.32], turn: [1.2, 0.18, 0] }]),
+      ],
+      EDGE,
+      INK,
+    ),
+  core: () => assemble([{ geo: new THREE.CylinderGeometry(0.13, 0.13, 0.08, 4), colour: 0xffffff, at: [0, 0.5, 0.5], turn: [Math.PI / 2, 0, 0], size: [0.8, 1, 1.9] }]),
+  /** Four red eyes, two a side, stacked and slanted. */
+  eyes: () =>
+    assemble(
+      both([
+        { geo: box(0.13, 0.03, 0.05), colour: 0xffffff, at: [0.1, 1.03, -0.2], turn: [0, -0.5, 0.35] },
+        { geo: box(0.07, 0.022, 0.05), colour: 0xffffff, at: [0.12, 0.965, -0.2], turn: [0, -0.5, 0.35] },
       ]),
-    ]),
-  core: () => assemble([{ geo: new THREE.CylinderGeometry(0.17, 0.17, 0.1, 6), colour: 0xffffff, at: [0, 0.42, 0.5], turn: [Math.PI / 2, 0, 0] }]),
-  visor: () => assemble(both([{ geo: box(0.13, 0.045, 0.05), colour: 0xffffff, at: [0.09, 1.0, -0.21], turn: [0, -0.35, 0.2] }])),
-  arm: () =>
-    assemble([
-      { geo: box(0.17, 0.42, 0.19), colour: JOINT, at: [0, -0.2, 0] },
-      { geo: cone(0.17, 0.56, 5, 0.12), colour: IVORY, at: [0, -0.6, 0], turn: [Math.PI, 0, 0] },
-      { geo: box(0.1, 0.44, 0.22), colour: ORANGE, at: [0.1, -0.58, 0.03] },
-      { geo: box(0.14, 0.16, 0.18), colour: JOINT, at: [0, -0.94, 0] },
-    ]),
-  leg: () =>
-    assemble([
-      { geo: cone(0.15, 0.55, 5, 0.21), colour: IVORY, at: [0, -0.28, 0] },
-      { geo: box(0.17, 0.16, 0.2), colour: JOINT, at: [0, -0.6, 0] },
-      { geo: cone(0.23, 0.6, 5, 0.14), colour: IVORY, at: [0, -0.92, 0.03] },
-      { geo: box(0.08, 0.5, 0.2), colour: ORANGE, at: [0, -0.9, 0.2], turn: [0.12, 0, 0] },
-      { geo: cone(0.17, 0.16, 6, 0.21), colour: JOINT, at: [0, -1.28, 0.03] },
-    ]),
-  /** One feather of the wing. Three a side fan out in boost. */
-  vane: () =>
-    assemble([
-      { geo: box(0.06, 0.06, 0.3), colour: JOINT, at: [0.05, 0, 0] },
-      { geo: cone(0.19, 1.5, 3), colour: IVORY, at: [0.78, 0, 0.05], turn: [0, 0, -Math.PI / 2], size: [1, 1, 0.24] },
-      { geo: cone(0.11, 0.6, 3), colour: ORANGE, at: [1.28, 0.02, 0.05], turn: [0, 0, -Math.PI / 2], size: [1, 1, 0.34] },
-    ]),
+    ),
+  shoulder: () =>
+    assemble(
+      [
+        { geo: box(0.3, 0.42, 0.46), colour: BLACK, at: [0.11, -0.02, 0], turn: [0, 0, -0.28] },
+        { geo: box(0.05, 0.47, 0.5), colour: ORANGE, at: [0.28, -0.05, 0], turn: [0, 0, -0.28] },
+        { geo: cone(0.13, 0.16, 6, 0.09), colour: STEEL, at: [0.12, 0.02, 0.32], turn: [-Math.PI / 2, 0, 0] },
+      ],
+      EDGE,
+      INK,
+    ),
+  upperArm: () => assemble([{ geo: cone(0.1, 0.46, 6, 0.13), colour: COAL, at: [0, -0.23, 0] }], EDGE, INK),
+  forearm: () =>
+    assemble(
+      [
+        { geo: cone(0.11, 0.52, 6, 0.17), colour: BLACK, at: [0, -0.27, 0] },
+        { geo: box(0.05, 0.6, 0.16), colour: ORANGE, at: [0.13, -0.2, 0.06], turn: [0.1, 0, 0] },
+        { geo: cone(0.13, 0.12, 6, 0.1), colour: STEEL, at: [0, -0.56, 0] },
+        { geo: box(0.12, 0.16, 0.14), colour: COAL, at: [0, -0.66, -0.05] },
+      ],
+      EDGE,
+      INK,
+    ),
+  thigh: () => assemble([{ geo: cone(0.12, 0.6, 6, 0.2), colour: BLACK, at: [0, -0.3, 0] }, { geo: box(0.04, 0.4, 0.14), colour: STEEL, at: [0.16, -0.28, 0] }], EDGE, INK),
+  shin: () =>
+    assemble(
+      [
+        { geo: cone(0.22, 0.7, 6, 0.13), colour: BLACK, at: [0, -0.36, 0.03] },
+        { geo: cone(0.09, 0.4, 3), colour: ORANGE, at: [0, -0.06, -0.16], turn: [0.25, Math.PI, 0] },
+        { geo: box(0.05, 0.56, 0.2), colour: ORANGE, at: [0.17, -0.42, 0.12], turn: [0.14, 0, 0.1] },
+        { geo: cone(0.19, 0.16, 6, 0.2), colour: STEEL, at: [0, -0.76, 0.04] },
+        { geo: box(0.16, 0.1, 0.42), colour: COAL, at: [0, -0.78, -0.12], turn: [-0.25, 0, 0] },
+      ],
+      EDGE,
+      INK,
+    ),
+  /** Short blades on the back that open in flight. */
+  blade: () =>
+    assemble(
+      [
+        { geo: cone(0.14, 1.05, 3), colour: BLACK, at: [0.55, 0, 0], turn: [0, 0, -Math.PI / 2], size: [1, 1, 0.22] },
+        { geo: box(0.7, 0.035, 0.05), colour: ORANGE, at: [0.42, 0.1, 0], turn: [0, 0, -0.12] },
+      ],
+      EDGE,
+      INK,
+    ),
 };
 
 const HULL = 0x3a2f45;

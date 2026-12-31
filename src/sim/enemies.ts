@@ -3,6 +3,7 @@ import { DT, ENEMIES, FLIGHT } from "../data/tuning.ts";
 import type { Box, Enemy, EnemyKind, Game, V3 } from "../types.ts";
 import { canSee, castRay, collide } from "./city.ts";
 import { emit, say } from "./events.ts";
+import { perfect } from "./moves.ts";
 import { blast, lead } from "./weapons.ts";
 import { add, advance, clamp, copy, dist, dot, len, mix, norm, random, scale, sub, v } from "./vec.ts";
 
@@ -37,6 +38,7 @@ export function hurtSuit(g: Game, amount: number, from: V3) {
   if (g.phase !== "wave" || s.hp <= 0) return;
   if (s.invuln > 0) {
     emit(g, "evade", s.pos);
+    if (s.evade > 0) perfect(g);
     return;
   }
   if (g.tuning.invulnerable) return;
