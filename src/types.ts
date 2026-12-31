@@ -16,7 +16,7 @@ export interface City {
   boxes: Box[];
 }
 
-export type Phase = "title" | "wave" | "levelup" | "shop" | "victory" | "gameover";
+export type Phase = "title" | "patrol" | "brief" | "wave" | "failed" | "levelup" | "shop" | "victory" | "gameover";
 export type StatId = "hull" | "output" | "cycle" | "speed" | "tractor" | "repair";
 export type WeaponId = "bolts" | "lance" | "missiles" | "thrusters";
 export type EnemyKind = "mite" | "interceptor" | "lancer" | "siege" | "warden" | "pylon";
@@ -145,7 +145,7 @@ export interface Tuning {
   invulnerable: boolean;
 }
 
-export type SoundName = "bolt" | "missile" | "dash" | "hit" | "armour" | "shield" | "kill" | "boom" | "cell" | "hurt" | "evade" | "portal" | "aim" | "charge" | "orb" | "spire" | "overheat" | "level" | "buy" | "deny" | "wave" | "win" | "lose" | "crash" | "pylons" | "roll" | "flip" | "rise" | "comet" | "strike" | "deflect" | "perfect" | "ignite" | "slam";
+export type SoundName = "bolt" | "missile" | "dash" | "hit" | "armour" | "shield" | "kill" | "boom" | "cell" | "hurt" | "evade" | "portal" | "aim" | "charge" | "orb" | "spire" | "overheat" | "level" | "buy" | "deny" | "wave" | "win" | "lose" | "crash" | "pylons" | "roll" | "flip" | "rise" | "comet" | "strike" | "deflect" | "perfect" | "ignite" | "slam" | "ring";
 
 export type GameEvent =
   | { type: SoundName; pos: V3; size: number; kind?: EnemyKind }
@@ -160,7 +160,23 @@ export interface Game {
   stats: Record<StatId, number>;
   marks: Record<WeaponId, number>;
   spire: { hp: number; maxHp: number; warned: number };
-  wave: number;
+  /** Which mission is running or on offer, or -1. */
+  mission: number;
+  /** Finished missions, by index. How many there are sets how tough the Hollow is. */
+  done: number[];
+  /** A beacon the player turned down, quiet until they leave it. */
+  refused: number;
+  /** Rings or relays, and how many are finished. */
+  targets: V3[];
+  reached: number;
+  /** Seconds spent restarting the current relay. */
+  hold: number;
+  /** Quarry destroyed this mission. */
+  kills: number;
+  spireStart: number;
+  why: string;
+  early: number;
+  failures: number;
   waveTime: number;
   spawnClocks: number[];
   enemies: Enemy[];

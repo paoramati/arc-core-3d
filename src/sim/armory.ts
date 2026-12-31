@@ -1,16 +1,16 @@
 // Between waves: calibration picks and the shop.
 import { SPIRE_REPAIR } from "../data/tuning.ts";
 import { MARK_COST, MOD_COST, REPAIR_COST, STATS, rerollCost } from "../data/upgrades.ts";
-import { WAVES } from "../data/waves.ts";
 import type { Game, Offer, Pick, Rarity, StatId, WeaponId } from "../types.ts";
 import { emit } from "./events.ts";
 import { random } from "./vec.ts";
-import { openShop, startWave } from "./waves.ts";
+import { patrol } from "./missions.ts";
+import { openShop } from "./waves.ts";
 
 const STAT_IDS = Object.keys(STATS) as StatId[];
 
 function rarity(g: Game): Rarity {
-  const roll = random(g.rng) - g.wave * 0.015;
+  const roll = random(g.rng) - g.done.length * 0.015;
   return roll < 0.06 ? "prime" : roll < 0.32 ? "rare" : "common";
 }
 
@@ -105,5 +105,5 @@ export function reroll(g: Game): boolean {
 }
 
 export function leaveShop(g: Game) {
-  if (g.phase === "shop" && g.wave + 1 < WAVES.length) startWave(g, g.wave + 1);
+  if (g.phase === "shop") patrol(g);
 }

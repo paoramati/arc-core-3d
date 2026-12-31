@@ -34,6 +34,10 @@ npm test           # build, rules, then a real browser
 
 Install the test browser once with `npx playwright install chromium`.
 
+## Adding a mission
+
+Add an entry to `MISSIONS` in `src/data/missions.ts`. Streets run at 32, 96, 160 and 224 metres from the middle, so rings go there. A test checks that every beacon, ring and relay is clear of buildings.
+
 ## Changing the balance
 
-`tests/sim/run.test.mjs` plays whole runs with an autopilot. A sharp pilot must win, a clumsy one must lose, and one that only runs away must lose the Spire. If a change breaks one of these, decide whether the change or the expectation is wrong.
+`tests/sim/run.test.mjs` plays whole runs with an autopilot. A sharp pilot must win with at most one failure, a clumsy one must fail a few times but still get further, and flying away must lose a defence. If a change breaks one of these, decide whether the change or the expectation is wrong.

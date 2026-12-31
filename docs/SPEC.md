@@ -20,7 +20,7 @@ The 2D prototype proved the wave-and-upgrade loop. It cannot give the feeling of
 | --- | --- | --- |
 | Speed near things | Reward flying close to walls | Empty skies, long sightlines with nothing in them |
 | Pressure, not chores | Threaten something you must return to | Waves you can win by running away |
-| Read it at a glance | Friendly light is cyan, hostile light is red and magenta. The suit's eyes are the only exception | Decorative use of those colours |
+| Read it at a glance | Friendly light is cyan, hostile light is red and magenta, mission markers are gold. The suit's eyes are the only exception | Decorative use of those colours |
 | Instant | One small bundle, everything made in code | Models, textures, audio files, loading screens |
 
 ## Setting and look
@@ -35,19 +35,39 @@ The city's lights follow the Spire's health. As it drains, districts go dark, so
 
 ## Core loop
 
-1. **Fight** a timed wave (40 to 60 seconds) in open airspace.
-2. **Calibrate**: one stat pick per level gained.
-3. **Armory**: spend Arc Cells on weapon marks, mods or Spire repairs.
-4. Repeat for seven waves, then fight the Warden.
+1. **Patrol**: fly the city freely. Nothing hostile appears until the player asks for it.
+2. **Choose**: up to three missions stand in the city as columns of gold light. Fly into one for a briefing, then start it or turn it down.
+3. **Fight, race or repair**, depending on the mission.
+4. **Calibrate and Armory**: one stat pick per level gained, then spend Arc Cells.
+5. Back to patrol. Finishing missions opens more. After seven, the Warden's red column appears.
 
-**Win:** destroy the Warden in wave 8.
-**Lose:** the suit reaches 0 integrity, or the Spire does.
+**Win:** destroy the Warden.
+**Lose:** the Spire runs out of power.
 
-When a wave's timer ends, surviving drones burn out and pay nothing. Loose cells are not lost: their value goes into a bonus pool that doubles pickups next wave until it is used up.
+## Missions
+
+| Kind | Goal | Fails when |
+| --- | --- | --- |
+| **Defend** | Hold until the clock runs out | The Spire loses more than the mission allows |
+| **Hunt** | Destroy a number of one kind of drone | The clock runs out |
+| **Run** | Fly through every ring in order | The clock runs out |
+| **Relay** | Hover over dead rooftop relays for 3.5 s each, in any order, under attack | The clock runs out |
+| **Boss** | Destroy the Warden | Never on time |
+
+There are ten: three defences, two hunts, two runs, two relays and the Warden. They are in `src/data/missions.ts`.
+
+- Two of the nine can be skipped or saved for later, so two runs need not look alike.
+- Finishing a hunt, run or relay early pays extra cells.
+- A wrecked suit fails the mission and costs the Spire 120 power. Being slow costs nothing.
+- After a failure the player can try again at once, or regroup through the Armory with whatever they earned.
+- A mission can be left from the pause screen for free.
+- Turning a beacon down keeps it quiet until the player has flown clear of it.
+- A little salvage floats around the city on patrol, for the curious.
+- Loose cells left at the end of a mission go into a bonus pool that doubles later pickups until it is used up.
 
 ### Why there is a Spire
 
-In v1 a wave ended on a timer and the suit outran every enemy, so the best strategy was to hold Boost and leave. The Spire fixes that. Drones that cannot reach you turn on it, siege drones ignore you for it, and damage to it carries over between waves.
+In v1 the suit outran every enemy, so the best strategy was to hold Boost and leave. The Spire fixes that. Drones that cannot reach you turn on it, siege drones ignore you for it, and damage to it carries over for the whole run.
 
 ## Flight
 
@@ -104,7 +124,7 @@ The suit has jets in its soles, calves, forearms, shoulders, back and chest. The
 - The cone is an angle, not a screen distance, so it is the same on every screen shape and the simulation never needs a renderer.
 - Buildings block it. No lock and no damage through walls, for either side.
 - It is sticky: a new target must be clearly better than the current one, so the lock does not flicker.
-- Bolts lead the target. Off-screen threats get arrows at the screen edge.
+- Bolts lead the target. Off-screen threats, beacons, rings and relays get arrows at the screen edge.
 
 ## Weapons
 
@@ -160,8 +180,8 @@ Arc Cells are both experience and money. Six stats: **Integrity**, **Output** (d
 
 ## Screen and sound
 
-- **HUD**: suit integrity, energy, Spire integrity, wave timer, cells, level, altitude, mode, missile and dash readiness. Red pulse under 30% integrity.
-- **Tuning drawer**: flight speed, boost speed, camera distance, lock cone, energy recharge, +50 cells, skip wave, invulnerable. Closed by default. Opening it pauses.
+- **HUD**: suit integrity, energy, Spire integrity, mission clock and goal, cells, level, altitude, mode, missile and dash readiness. Red pulse under 30% integrity.
+- **Tuning drawer**: flight speed, boost speed, camera distance, lock cone, energy recharge, +50 cells, win mission, invulnerable. Closed by default. Opening it pauses.
 - **Sound**: all synthesised. Weapons, wind that follows speed, and music that thickens with danger. One mute control.
 
 ## Architecture
@@ -191,17 +211,17 @@ Quality steps down by itself (glow first, then resolution) when frames run slow.
 
 Test what a player could notice, never mesh structure or private helpers.
 
-- **Simulation (Node)**: flight modes, dash timing, moves, flow, sliding collision, airspace, energy, lock rules, walls blocking shots, each drone's behaviour, Spire loss, wave end, banking, Armory maths, determinism, and scripted pilots that play whole runs: a sharp one wins, a clumsy one loses, one that only flees loses the Spire.
+- **Simulation (Node)**: flight modes, dash timing, moves, flow, sliding collision, airspace, energy, lock rules, walls blocking shots, each drone's behaviour, Spire loss, each kind of mission, banking, Armory maths, determinism, and scripted pilots that play whole runs: a sharp one wins without failing much, a clumsy one fails several times but gets further by regrouping, and a defence cannot be won by flying away.
 - **Browser (Playwright)**: loads with no errors, starts, pauses, tunes, reaches the Armory, and works at phone size with touch.
 - **By hand**: does flying feel good, is it 60 fps on a real phone.
 
 ## Out of scope
 
-Open-world streaming, missions, melee combos, full flight-sim physics, imported assets, saves, accounts, leaderboards, multiplayer.
+Open-world streaming, story missions, melee combos, full flight-sim physics, imported assets, saves, accounts, leaderboards, multiplayer.
 
 ## Playtest shortcuts
 
-In the address: `?wave=8`, `?watch` (autopilot plays), `?seed=7`, `?quality=0` to `3`.
+In the address: `?mission=10`, `?watch` (autopilot plays), `?seed=7`, `?quality=0` to `3`.
 
 ## Decided later
 

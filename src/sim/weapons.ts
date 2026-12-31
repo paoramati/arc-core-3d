@@ -1,5 +1,6 @@
 // Everything the suit fires.
 import { DT, ENEMIES, MOVES, WEAPONS } from "../data/tuning.ts";
+import { MISSIONS } from "../data/missions.ts";
 import type { Enemy, Game, Input, V3 } from "../types.ts";
 import { castRay } from "./city.ts";
 import { emit, say } from "./events.ts";
@@ -26,6 +27,7 @@ export function damage(g: Game, e: Enemy, amount: number, from: V3 | null, at: V
 function kill(g: Game, e: Enemy) {
   emit(g, "kill", e.pos, e.r, e.kind);
   g.tally.kills++;
+  if (MISSIONS[g.mission]?.quarry?.kind === e.kind) g.kills++;
   let left = ENEMIES[e.kind].cells;
   while (left > 0) {
     const value = left >= 12 ? 4 : left >= 6 ? 2 : 1;

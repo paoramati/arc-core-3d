@@ -1,6 +1,6 @@
 // The tuning drawer: change how it feels while it runs.
 import { DEFAULT_TUNING } from "../data/tuning.ts";
-import { skipWave } from "../sim/game.ts";
+import { winMission } from "../sim/game.ts";
 import { gain } from "../sim/waves.ts";
 import type { Game, Tuning } from "../types.ts";
 
@@ -16,7 +16,7 @@ export function createDrawer(tuning: Tuning, hooks: { game: () => Game; changed:
   const el = document.getElementById("tuning")!;
   el.innerHTML = `${SLIDERS.map(([id, name, min, max, step]) => `<label for="s-${id}">${name}<output id="o-${id}">${tuning[id]}</output><input id="s-${id}" type="range" min="${min}" max="${max}" step="${step}" value="${tuning[id]}"></label>`).join("")}
     <label class="check"><input id="s-safe" type="checkbox">Nothing takes damage</label>
-    <div class="row"><button id="more-cells" type="button">+50 cells</button><button id="skip" type="button">Skip wave</button><button id="reset" type="button">Reset</button></div><pre id="live"></pre>`;
+    <div class="row"><button id="more-cells" type="button">+50 cells</button><button id="skip" type="button">Win mission</button><button id="reset" type="button">Reset</button></div><pre id="live"></pre>`;
   const input = (id: string) => el.querySelector<HTMLInputElement>(`#s-${id}`)!;
   const show = () => {
     for (const [id] of SLIDERS) {
@@ -36,7 +36,8 @@ export function createDrawer(tuning: Tuning, hooks: { game: () => Game; changed:
     hooks.changed();
   });
   el.querySelector("#skip")!.addEventListener("click", () => {
-    skipWave(hooks.game());
+    if (hooks.game().phase !== "wave") return;
+    winMission(hooks.game());
     el.hidden = true; // it would cover the Launch button
     hooks.changed();
   });

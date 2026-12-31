@@ -1,31 +1,15 @@
-// Waves arriving, cells, levels, and moving between phases.
+// Drones arriving, cells, and levels.
 import { DT, FLIGHT, MAX_ENEMIES, SUIT_HP, TRACTOR } from "../data/tuning.ts";
 import { xpForLevel } from "../data/upgrades.ts";
-import { WAVES } from "../data/waves.ts";
+import type { Mission } from "../data/missions.ts";
 import type { EnemyKind, Game, V3 } from "../types.ts";
-import { rollPicks, stockShop } from "./armory.ts";
+import { stockShop } from "./armory.ts";
 import { nearestWall } from "./city.ts";
 import { spawn } from "./enemies.ts";
-import { emit, say } from "./events.ts";
+import { emit } from "./events.ts";
 import { add, advance, dist, len, mix, norm, random, scale, sub, v } from "./vec.ts";
 
 export const maxHp = (g: Game) => SUIT_HP + g.stats.hull;
-
-export function startWave(g: Game, index: number) {
-  const wave = WAVES[index]!;
-  g.wave = index;
-  g.waveTime = 0;
-  g.spawnClocks = wave.groups.map((group) => group.first);
-  g.phase = "wave";
-  g.suit.energy = 100;
-  g.suit.overheated = false;
-  g.suit.missileCool = 0;
-  g.suit.invuln = 1;
-  g.suit.evade = 0;
-  g.suit.move = null;
-  emit(g, "wave", g.suit.pos);
-  say(g, wave.brief);
-}
 
 function spawnPoint(g: Game, kind: EnemyKind, turn: number): V3 {
   const s = g.suit.pos;
@@ -44,13 +28,12 @@ function spawnPoint(g: Game, kind: EnemyKind, turn: number): V3 {
   return v(s.x > 0 ? -90 : 90, 175, s.z > 0 ? -90 : 90);
 }
 
-export function runWave(g: Game) {
-  const wave = WAVES[g.wave]!;
-  g.waveTime += DT;
-  wave.groups.forEach((group, i) => {
+/** Opens portals when they are due, and lets through what is behind them. */
+export function spawnGroups(g: Game, m: Mission) {
+  m.groups.forEach((group, i) => {
     if (g.waveTime < g.spawnClocks[i]!) return;
     g.spawnClocks[i]! += group.every;
-    if (wave.length && g.waveTime > wave.length - 4) return;
+    if (m.length && g.waveTime > m.length - 4) return;
     const centre = spawnPoint(g, group.kind, 0);
     for (let n = 0; n < group.count; n++) {
       if (g.enemies.length + g.portals.length >= MAX_ENEMIES) return;
@@ -66,43 +49,6 @@ export function runWave(g: Game) {
     spawn(g, p.kind, p.pos);
     return false;
   });
-
-  if (g.suit.hp <= 0 || g.spire.hp <= 0) {
-    g.phase = "gameover";
-    g.lance.on = false;
-    emit(g, "lose", g.suit.hp <= 0 ? g.suit.pos : v(0, 120, 0), 4);
-    return;
-  }
-  const bossDown = !wave.length && g.waveTime > 4 && !g.portals.some((p) => p.kind === "warden") && !g.enemies.some((e) => e.kind === "warden");
-  if (bossDown || (wave.length && g.waveTime >= wave.length)) endWave(g);
-}
-
-export function endWave(g: Game) {
-  for (const e of g.enemies) emit(g, "kill", e.pos, e.r * 0.6, e.kind);
-  // Cells left in the sky are not wasted. They double pickups next wave.
-  g.bonus += g.cells.reduce((sum, c) => sum + c.value, 0);
-  g.enemies = [];
-  g.orbs = [];
-  g.bolts = [];
-  g.missiles = [];
-  g.cells = [];
-  g.portals = [];
-  g.lance.on = false;
-  g.suit.flow = 0;
-  g.lock = 0;
-  g.missileLocks = [];
-  if (g.wave >= WAVES.length - 1) {
-    g.phase = "victory";
-    emit(g, "win", g.suit.pos, 4);
-    return;
-  }
-  g.suit.hp = Math.min(maxHp(g), g.suit.hp + maxHp(g) * 0.4);
-  g.wallet += 8 + g.wave * 2;
-  emit(g, "level", g.suit.pos);
-  if (g.pendingLevels > 0) {
-    g.phase = "levelup";
-    g.picks = rollPicks(g);
-  } else openShop(g);
 }
 
 export function openShop(g: Game) {

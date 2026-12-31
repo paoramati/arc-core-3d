@@ -5,6 +5,8 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { DT } from "../data/tuning.ts";
+import { HOLD, MISSIONS } from "../data/missions.ts";
+import { beaconAt, board, current } from "../sim/missions.ts";
 import { eyePosition } from "../sim/flight.ts";
 import type { EnemyKind, Game, GameEvent, V3 } from "../types.ts";
 import { SUN, buildGround, buildSky, buildSpire, buildTowers, haze, shared } from "./city.ts";
@@ -56,8 +58,10 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
   const portals = buildPool(new THREE.TorusGeometry(1, 0.05, 4, 32), 100);
   const lines = buildPool(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), 90);
   const beam = buildPool(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), 4);
+  const columns = buildPool(new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0), 12);
+  const hoops = buildPool(new THREE.TorusGeometry(1, 0.055, 6, 48), 40);
   const shield = buildPool(new THREE.IcosahedronGeometry(1, 1), 1, new THREE.MeshBasicMaterial({ wireframe: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const pools = [bolts, orbs, missiles, cells, portals, lines, beam, shield];
+  const pools = [bolts, orbs, missiles, cells, portals, lines, beam, shield, columns, hoops];
   scene.add(...pools.map((p) => p.mesh));
   const particles = buildParticles();
   const rings = buildRings();
@@ -203,6 +207,10 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
           break;
         case "perfect":
           rings.add(p, 9, 0.4, CYAN);
+          break;
+        case "ring":
+          for (let i = 0; i < 2; i++) rings.add(p, 24 + i * 14, 0.5 + i * 0.2, EMBER);
+          particles.burst(p, 30, 26, EMBER, 1, 0.7);
           break;
         case "slam":
           suit.burst("land", 0.3);
@@ -388,6 +396,51 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
         o.scale.setScalar(big * k * (0.25 + t * 0.9));
       }, [1 + t * 1.6, 0.12, 0.3]);
     }
+    // Mission beacons, rings and relays, all in the same warm gold.
+    // Without the glow pass, see-through light adds up brighter, so it starts dimmer.
+    const dim = quality > 0 ? 0.55 : 1;
+    const gold = (k: number): [number, number, number] => [1.5 * k * dim, 1.05 * k * dim, 0.4 * k * dim];
+    const flat = (x: number, y: number, z: number, r: number, k: number) => hoops.put((o) => {
+      o.position.set(x, y, z);
+      o.rotation.x = Math.PI / 2;
+      o.scale.setScalar(r);
+    }, gold(k));
+    if (g.phase === "patrol" || g.phase === "brief")
+      for (const i of board(g)) {
+        const b = beaconAt(i);
+        const boss = MISSIONS[i]!.kind === "boss";
+        for (const [r, k] of [[13, 0.028], [6, 0.035], [0.8, 0.3]] as const) columns.put((o) => {
+          o.position.set(b.x, 0, b.z);
+          o.scale.set(r, 420, r);
+        }, boss ? [2.4 * k, 0.1 * k, 0.3 * k] : gold(k));
+        if (!boss) for (let n = 0; n < 4; n++) {
+          const t = (time * 0.16 + n / 4) % 1;
+          flat(b.x, 10 + t * 190, b.z, 13, 0.55 * (1 - t));
+        }
+      }
+    const mission = g.phase === "wave" ? current(g) : undefined;
+    if (mission?.kind === "race")
+      g.targets.slice(g.reached, g.reached + 4).forEach((p, i, list) => {
+        // Each ring faces along the course.
+        const before = i ? list[i - 1]! : { x: pos.x, y: pos.y, z: pos.z };
+        const k = i ? 0.35 - i * 0.08 : 1.2 + 0.3 * Math.sin(time * 6);
+        for (const r of i ? [11] : [11, 9.6]) hoops.put((o) => {
+          o.position.set(p.x, p.y, p.z);
+          o.lookAt(i ? before.x : p.x + (p.x - (list[1] ?? before).x), p.y, i ? before.z : p.z + (p.z - (list[1] ?? before).z));
+          o.scale.setScalar(r);
+        }, gold(k));
+      });
+    if (mission?.kind === "relay")
+      g.targets.forEach((p, i) => {
+        const up = i < g.reached;
+        const now = i === g.reached && g.hold > 0;
+        if (up) columns.put((o) => (o.position.set(p.x, p.y, p.z), o.scale.set(0.5, 260, 0.5)), [0.08, 0.36, 0.45]);
+        else {
+          columns.put((o) => (o.position.set(p.x, p.y, p.z), o.scale.set(10, 13, 10)), gold(0.05));
+          flat(p.x, p.y + 0.6, p.z, 10, 0.9);
+          if (now) flat(p.x, p.y + 0.6 + (g.hold / HOLD) * 12, p.z, 10, 2);
+        }
+      });
     if (g.lance.on) {
       const b = g.lance.to;
       const from = suit.palm(1);
