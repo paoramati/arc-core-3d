@@ -46,4 +46,4 @@ Add an entry to `MISSIONS` in `src/data/missions.ts`. Streets run at 32, 96, 160
 
 Every open pull request can be played at `https://paoramati.github.io/arc-core-3d/preview/<branch>/`, with any odd characters in the branch name turned into `-`. A comment on the pull request has the link. It updates a few minutes after each push, and goes away when the pull request closes.
 
-`.github/workflows/deploy.yml` builds them. If a branch does not build, it gets no preview and the Deploy run shows a warning. Pull requests from forks never get one.
+`.github/workflows/preview.yml` asks for a deploy when a pull request changes, and `.github/workflows/deploy.yml` builds them. If a branch does not build, it gets no preview and the Deploy run shows a warning. Pull requests from forks never get one.
