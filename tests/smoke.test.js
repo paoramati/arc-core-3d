@@ -206,6 +206,73 @@ test("double-tapping starts a move, and a flip turns the view round", async (t) 
   assert.deepEqual(errors, []);
 });
 
+/** Swaps in a pretend gamepad. `pad(page, { buttons, axes })` sets what is held. */
+const pad = (page, { buttons = [], axes = [0, 0, 0, 0], connected = true } = {}) =>
+  page.evaluate(([buttons, axes, connected]) => {
+    const list = Array.from({ length: 17 }, (_, i) => ({ pressed: buttons.includes(i), touched: false, value: Number(buttons.includes(i)) }));
+    navigator.getGamepads = () => (connected ? [{ index: 0, id: "Test pad", mapping: "standard", connected, axes, buttons: list }] : [null]);
+    // Wait until the game has seen it.
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  }, [buttons, axes, connected]);
+const tapPad = async (page, button) => {
+  await pad(page, { buttons: [button] });
+  await pad(page);
+};
+
+test("a gamepad flies, boosts, aims, fires and rolls", async (t) => {
+  const { page, errors } = await open(t);
+  await tapPad(page, 0);
+  await reads(page, "clock", "Patrol");
+  assert.equal(await page.locator("#c-dash kbd").textContent(), "RB");
+  await pad(page, { axes: [0, -1, 0, 0] });
+  await reads(page, "speed", "2\\d");
+  await pad(page, { axes: [0, -1, 0, 0], buttons: [5] });
+  await reads(page, "mode", "Boost|Skim");
+  await pad(page);
+  await reads(page, "mode", "Hover");
+  await pad(page, { buttons: [6] });
+  await page.waitForFunction(() => Number(document.getElementById("energy-n").textContent) < 95);
+  const low = await number(page, "alt");
+  await pad(page, { buttons: [0] });
+  await page.waitForFunction((low) => Number(document.getElementById("alt").textContent) > low + 8, low);
+  await tapPad(page, 2);
+  await reads(page, "flow", "Roll");
+  const facing = () => page.evaluate(() => Number(/facing (\d+)/.exec(document.getElementById("live").textContent)?.[1]));
+  // The drawer reports the heading. Opening it by hand keeps the game running.
+  await page.evaluate(() => (document.getElementById("tuning").hidden = false));
+  await page.waitForFunction(() => /facing/.test(document.getElementById("live").textContent));
+  const before = await facing();
+  await pad(page, { axes: [0, 0, 1, 0] });
+  await page.waitForFunction((before) => {
+    const now = Number(/facing (\d+)/.exec(document.getElementById("live").textContent)[1]);
+    const right = (now - before + 360) % 360;
+    return right > 20 && right < 180;
+  }, before);
+  await pad(page);
+  // Going back to the keyboard brings its hints back.
+  await page.keyboard.press("KeyW");
+  assert.equal(await page.locator("#c-dash kbd").textContent(), "Shift");
+  assert.deepEqual(errors, []);
+});
+
+test("a gamepad works the menus, and unplugging it pauses", async (t) => {
+  const { page, errors } = await open(t, { query: "quality=3&seed=4&mission=2" });
+  await tapPad(page, 0);
+  await reads(page, "goal", "Ring 1 of 12");
+  await tapPad(page, 9);
+  await page.locator("#resume:focus").waitFor();
+  await tapPad(page, 1);
+  await page.locator("#resume").waitFor({ state: "detached" });
+  await pad(page, { connected: false });
+  await page.locator("#resume").waitFor();
+  await pad(page, { axes: [1, 0, 0, 0] });
+  await page.locator('[data-do="abandon"]:focus').waitFor();
+  await pad(page);
+  await tapPad(page, 0);
+  await reads(page, "clock", "Patrol");
+  assert.deepEqual(errors, []);
+});
+
 test("a flick on a phone is a move, a slow drag is only aiming", async (t) => {
   const { page } = await open(t, { phone: true });
   await page.locator("#play").tap();

@@ -17,7 +17,7 @@ Search for `TWEAK ME` to find the numbers most worth changing.
 
 ## How a frame works
 
-1. `ui/input.ts` turns keys, mouse or fingers into one `Input` record.
+1. `ui/input.ts` turns keys, mouse, fingers or gamepad into one `Input` record.
 2. `sim/game.ts` takes fixed steps of 1/60 s and appends events.
 3. Sound, particles and the HUD react to the events.
 4. `render/view.ts` draws the state, blending between the last two steps.
