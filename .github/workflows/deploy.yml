@@ -6,20 +6,15 @@ name: Deploy
 on:
   push:
     branches: [main]
-  # Runs main's copy of this file, because only main may publish to Pages.
-  # Forks are left out here and in scripts/build-previews.js. Keep it that way:
-  # this event would otherwise build strangers' code with our permissions.
-  pull_request_target:
-    types: [opened, synchronize, reopened, closed]
+  # preview.yml starts it this way when a pull request changes.
   workflow_dispatch:
 permissions: {}
 concurrency:
-  # One at a time. A fork's run does nothing, so it must not push a real one out of the queue.
-  group: ${{ github.event.pull_request.head.repo.fork && github.run_id || 'pages' }}
+  group: pages
   cancel-in-progress: false
 jobs:
   build:
-    if: ${{ github.event.repository.has_pages && !github.event.pull_request.head.repo.fork }}
+    if: ${{ github.event.repository.has_pages }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
