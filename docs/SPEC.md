@@ -98,12 +98,12 @@ The suit has jets in its soles, calves, forearms, shoulders, back and chest. The
 
 ## Moves
 
-| Move | What it does | Touch, right thumb | Keyboard |
-| --- | --- | --- | --- |
-| **Roll** | Slides sideways without losing speed. Bats nearby orbs back at the Hollow | Flick left or right | Double-tap A or D |
-| **Flip** | Somersaults and comes out flying the other way, view and all | Flick down | Double-tap S |
-| **Comet** | Homes in on the locked drone, strikes feet first and springs off | Flick up | R, or double-tap W |
-| **Rise** | Corkscrews straight up. Also what Comet does with nothing to hit | Flick up | Double-tap Space |
+| Move | What it does | Touch, right thumb | Keyboard | Gamepad |
+| --- | --- | --- | --- | --- |
+| **Roll** | Slides sideways without losing speed. Bats nearby orbs back at the Hollow | Flick left or right | Double-tap A or D | X with the left stick, or D-pad left and right |
+| **Flip** | Somersaults and comes out flying the other way, view and all | Flick down | Double-tap S | Press the right stick, or D-pad down |
+| **Comet** | Homes in on the locked drone, strikes feet first and springs off | Flick up | R, or double-tap W | Y, or D-pad up |
+| **Rise** | Corkscrews straight up. Also what Comet does with nothing to hit | Flick up | Double-tap Space | Y with no target |
 
 - A flick is short, fast and straight. A slower drag only aims, and a flick never moves the aim.
 - Each move has a moment of invulnerability. Dodging a real hit with it is a **clean dodge**: energy back and a beat of slow motion.
@@ -162,21 +162,23 @@ Arc Cells are both experience and money. Six stats: **Integrity**, **Output** (d
 
 ## Controls
 
-| Action | Keyboard and mouse | Touch |
-| --- | --- | --- |
-| Move | WASD | Left thumb anywhere on the left half |
-| Look | Mouse | Drag anywhere on the right half |
-| Up / down | Space / C | Buttons, or look up and fly forward |
-| Boost | Hold Shift | Push the stick past its ring |
-| Dash | Tap Shift | Dash button |
-| Pulse Bolts | Left mouse | Automatic when locked |
-| Arc Lance | Right mouse or E | Hold the button; dragging it also aims |
-| Missiles | Q | Button |
-| Pause, fullscreen, mute, tuning | P, F, M, T | Buttons |
+| Action | Keyboard and mouse | Touch | Gamepad |
+| --- | --- | --- | --- |
+| Move | WASD | Left thumb anywhere on the left half | Left stick |
+| Look | Mouse | Drag anywhere on the right half | Right stick |
+| Up / down | Space / C | Buttons, or look up and fly forward | A / B |
+| Boost | Hold Shift | Push the stick past its ring | Hold RB |
+| Dash | Tap Shift | Dash button | Tap RB |
+| Pulse Bolts | Left mouse | Automatic when locked | RT |
+| Arc Lance | Right mouse or E | Hold the button; dragging it also aims | LT |
+| Missiles | Q | Button | LB |
+| Pause, fullscreen, mute, tuning | P, F, M, T | Buttons | Start pauses |
 
 - Ctrl is never used. Ctrl+W closes the tab and a page cannot stop it.
 - Losing pointer lock, window focus or tab visibility pauses the game. That also covers Esc, which browsers keep for themselves.
 - If the browser refuses pointer lock, mouse movement still steers.
+- A gamepad works as soon as it is used, and the hints change to match. Only pads the browser reports with its standard layout count.
+- In menus the left stick or D-pad chooses, A accepts and B goes back. Unplugging the pad in use pauses the game.
 
 ## Screen and sound
 
@@ -225,4 +227,4 @@ In the address: `?mission=10`, `?watch` (autopilot plays), `?seed=7`, `?quality=
 
 ## Decided later
 
-Gamepad support, a second city, endless mode, difficulty levels.
+A second city, endless mode, difficulty levels.

@@ -71,6 +71,7 @@ button {
   touch-action: manipulation;
 }
 button:focus-visible,
+.by-pad .panel button:focus,
 input:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;
@@ -389,6 +390,10 @@ kbd {
 }
 .by-touch #flight b {
   font-size: 15px;
+}
+
+.by-pad canvas {
+  cursor: none;
 }
 
 /* Panels */

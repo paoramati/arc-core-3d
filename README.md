@@ -13,19 +13,19 @@ node dev.js      # then open the address it prints
 
 `npm run build` makes the site in `dist/`, plus `dist/arc-core-3d.html`, a single file you can open or send to anyone.
 
-| Action | Keyboard and mouse | Touch |
-| --- | --- | --- |
-| Move | WASD | Left thumb |
-| Look | Mouse | Right thumb |
-| Up, down | Space, C | Buttons |
-| Boost, dash | Hold Shift, tap Shift | Push the stick past its ring, Dash button |
-| Roll | Double-tap A or D | Flick sideways with the right thumb |
-| Flip round | Double-tap S | Flick down |
-| Comet strike, or climb | R, or double-tap W. Double-tap Space to climb | Flick up |
-| Bolts | Left mouse | Automatic when locked |
-| Lance | Right mouse or E | Hold the button, drag to aim |
-| Missiles | Q | Button |
-| Pause, mute, fullscreen, tuning | P, M, F, T | Buttons |
+| Action | Keyboard and mouse | Touch | Gamepad |
+| --- | --- | --- | --- |
+| Move | WASD | Left thumb | Left stick |
+| Look | Mouse | Right thumb | Right stick |
+| Up, down | Space, C | Buttons | A, B |
+| Boost, dash | Hold Shift, tap Shift | Push the stick past its ring, Dash button | Hold RB, tap RB |
+| Roll | Double-tap A or D | Flick sideways with the right thumb | X with the left stick, or D-pad left and right |
+| Flip round | Double-tap S | Flick down | Press the right stick, or D-pad down |
+| Comet strike, or climb | R, or double-tap W. Double-tap Space to climb | Flick up | Y, or D-pad up |
+| Bolts | Left mouse | Automatic when locked | RT |
+| Lance | Right mouse or E | Hold the button, drag to aim | LT |
+| Missiles | Q | Button | LB |
+| Pause, mute, fullscreen, tuning | P, M, F, T | Buttons | Start pauses |
 
 Things worth knowing: mixing moves builds flow, which raises damage. Rolls bat orbs back. A comet that kills readies the next one. boosting close to a tower recharges the core. Interceptors that hit a building are stunned. The core on your back is your energy gauge.
 

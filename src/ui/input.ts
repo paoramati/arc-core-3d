@@ -1,14 +1,23 @@
-// Turns keys, mouse and fingers into one Input record.
+// Turns keys, mouse, fingers and gamepad into one Input record.
 import type { Input, MoveKind } from "../types.ts";
+import { createPad, PAD, type Way } from "./gamepad.ts";
 
 const LOOK = 0.0022; // TWEAK ME: radians per pixel of mouse
 const TOUCH_LOOK = 0.0062; // TWEAK ME: radians per pixel of finger
+const PAD_LOOK = { yaw: 2.9, pitch: 1.9 }; // TWEAK ME: radians per second with the right stick pushed all the way
+const PAD_CURVE = 1.8; // TWEAK ME: above 1, small pushes of the right stick aim more finely
 const FLICK = 0.75; // TWEAK ME: pixels per millisecond for a drag to count as a flick
 const TAP_GAP = 260; // milliseconds between the two taps of a double-tap
 const RING = 52; // pixels the stick travels before it boosts
 
+/** What the player last used. */
+export type Device = "keys" | "touch" | "pad";
+export type PadAction = "start" | "ok" | "back" | Way;
+
 export interface Controls {
   read(): Input;
+  /** Asks the gamepad for news. Call once a frame, menus included. Returns any menu action. */
+  poll(dt: number): PadAction | null;
   look: { yaw: number; pitch: number };
   release(): void;
   capture(): void;
@@ -18,12 +27,12 @@ export interface Controls {
   face(yaw: number): void;
   /** Swings the view round over a moment, for flips. */
   swing(angle: number): void;
-  touch: boolean;
+  device: Device;
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export function createControls(view: HTMLElement, hooks: { active: () => boolean; lost: () => void; touched: (on: boolean) => void }): Controls {
+export function createControls(view: HTMLElement, hooks: { active: () => boolean; lost: () => void; switched: () => void }): Controls {
   const look = { yaw: 0, pitch: 0 };
   const keys = new Set<string>();
   const press = { dash: false, missile: false, move: null as MoveKind | null };
@@ -36,6 +45,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
   const lookers = new Map<number, { x: number; y: number; x0: number; y0: number; t0: number; yaw: number; pitch: number }>();
   const watch = (e: PointerEvent) => lookers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, ...look });
   let locked = false;
+  const pad = createPad();
 
   const turn = (dx: number, dy: number, k: number) => {
     look.yaw -= dx * k;
@@ -43,6 +53,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
   };
   const letGo = () => {
     keys.clear();
+    pad.drop();
     lookers.clear();
     Object.assign(press, { dash: false, missile: false, move: null });
     Object.assign(mouse, { fire: false, lance: false });
@@ -55,6 +66,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
   // Keyboard. Ctrl is never used, because Ctrl+W closes the tab.
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !hooks.active()) return;
+    if (api.device === "pad") use("keys");
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     if (!e.repeat) {
       if (e.code.startsWith("Shift")) press.dash = true;
@@ -84,7 +96,7 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     locked = now;
   });
   addEventListener("mousemove", (e) => {
-    if (!hooks.active() || api.touch) return;
+    if (!hooks.active() || api.device === "touch") return;
     // Some frames refuse pointer lock. Plain movement still steers there.
     if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) turn(e.movementX, e.movementY, LOOK);
   });
@@ -92,13 +104,13 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
   view.addEventListener("pointerdown", (e) => {
     if (!hooks.active()) return;
     if (e.pointerType === "mouse") {
-      setTouch(false);
+      use("keys");
       api.capture();
       if (e.button === 0) mouse.fire = true;
       if (e.button === 2) mouse.lance = true;
       return;
     }
-    setTouch(true);
+    use("touch");
     e.preventDefault();
     if (e.clientX < innerWidth * 0.45 && stick.id < 0) {
       Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, mx: 0, my: 0, boost: false });
@@ -183,16 +195,16 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
   button("t-up", () => (held.up = true), () => (held.up = false));
   button("t-down", () => (held.down = true), () => (held.down = false));
 
-  function setTouch(on: boolean) {
-    if (api.touch === on) return;
-    api.touch = on;
-    hooks.touched(on);
+  function use(device: Device) {
+    if (api.device === device) return;
+    api.device = device;
+    hooks.switched();
   }
 
   const axis = (plus: string[], minus: string[]) => Number(plus.some((k) => keys.has(k))) - Number(minus.some((k) => keys.has(k)));
   const api: Controls = {
     look,
-    touch: matchMedia("(pointer: coarse)").matches,
+    device: matchMedia("(pointer: coarse)").matches ? "touch" : "keys",
     release: letGo,
     free() {
       // The browser confirms this late. Forget the lock now, or a quick resume would look like losing the mouse and pause again.
@@ -205,27 +217,50 @@ export function createControls(view: HTMLElement, hooks: { active: () => boolean
     },
     swing: (angle) => void (swinging += angle),
     capture() {
-      if (api.touch || document.pointerLockElement === view) return;
+      if (api.device !== "keys" || document.pointerLockElement === view) return;
       try {
         // Some browsers return a promise and some return nothing.
         (view.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
       } catch {}
+    },
+    poll(dt) {
+      const state = pad.poll();
+      if (state === "lost" && api.device === "pad") hooks.lost();
+      // A pad also reaches windows the player is not looking at.
+      if (!document.hasFocus()) {
+        pad.drop();
+        return null;
+      }
+      if (state === "used") use("pad");
+      if (pad.hit(PAD.start)) return "start";
+      if (!hooks.active()) return pad.hit(PAD.a) ? "ok" : pad.hit(PAD.b) ? "back" : pad.way;
+      const { x, y } = pad.look;
+      const k = Math.hypot(x, y) ** (PAD_CURVE - 1) * dt;
+      if (x || y) turn(x * k * PAD_LOOK.yaw, -y * k * PAD_LOOK.pitch, 1);
+      if (pad.hit(PAD.rb)) press.dash = true;
+      if (pad.hit(PAD.lb)) press.missile = true;
+      if (pad.hit(PAD.left)) press.move = "rollLeft";
+      if (pad.hit(PAD.right)) press.move = "rollRight";
+      if (pad.hit(PAD.x)) press.move = pad.move.x < 0 ? "rollLeft" : "rollRight";
+      if (pad.hit(PAD.down) || pad.hit(PAD.r3)) press.move = "flip";
+      if (pad.hit(PAD.up) || pad.hit(PAD.y)) press.move = "comet";
+      return null;
     },
     read() {
       const part = Math.abs(swinging) < 0.01 ? swinging : swinging * 0.13;
       look.yaw += part;
       swinging -= part;
       const input: Input = {
-        moveX: stick.mx || axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]),
-        moveY: stick.my || axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]),
-        rise: Number(held.up) - Number(held.down) || axis(["Space"], ["KeyC"]),
-        boost: stick.boost || keys.has("ShiftLeft") || keys.has("ShiftRight"),
+        moveX: stick.mx || axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]) || pad.move.x,
+        moveY: stick.my || axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]) || pad.move.y,
+        rise: Number(held.up) - Number(held.down) || axis(["Space"], ["KeyC"]) || Number(pad.down(PAD.a)) - Number(pad.down(PAD.b)),
+        boost: stick.boost || keys.has("ShiftLeft") || keys.has("ShiftRight") || pad.down(PAD.rb),
         dash: press.dash,
         missile: press.missile,
         move: press.move,
-        fire: mouse.fire,
-        autoFire: api.touch,
-        lance: mouse.lance || held.lance || keys.has("KeyE"),
+        fire: mouse.fire || pad.down(PAD.rt),
+        autoFire: api.device === "touch",
+        lance: mouse.lance || held.lance || keys.has("KeyE") || pad.down(PAD.lt),
         yaw: look.yaw,
         pitch: look.pitch,
       };

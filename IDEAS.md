@@ -1,6 +1,6 @@
 # Ideas
 
-- [ ] Gamepad support
+- [x] Gamepad support
 - [ ] Endless mode after the Warden
 - [ ] Difficulty levels
 - [ ] A second city with a harbour to fly under

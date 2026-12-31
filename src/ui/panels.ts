@@ -5,6 +5,8 @@ import { DOWNED_COST, KIND_NAMES, MISSIONS } from "../data/missions.ts";
 import { abandon, accept, decline, regroup } from "../sim/missions.ts";
 import { buy, choosePick, leaveShop, reroll, toggleLock } from "../sim/armory.ts";
 import type { Game, Offer, StatId, WeaponId } from "../types.ts";
+import type { Way } from "./gamepad.ts";
+import type { Device } from "./input.ts";
 
 const panel = document.getElementById("panel")!;
 
@@ -21,6 +23,9 @@ export interface PanelHooks {
 
 const KEYS = `<div class="keys"><span><kbd>WASD</kbd>Move</span><span><kbd>Mouse</kbd>Aim and fire</span><span><kbd>Space</kbd><kbd>C</kbd>Up, down</span><span><kbd>Shift</kbd>Tap to dash, hold to boost</span><span><kbd>E</kbd>Lance</span><span><kbd>Q</kbd>Missiles</span><span><kbd>A</kbd><kbd>A</kbd> or <kbd>D</kbd><kbd>D</kbd> Roll</span><span><kbd>S</kbd><kbd>S</kbd>Flip round</span><span><kbd>R</kbd>Comet strike, or climb</span></div>`;
 const FINGERS = `<div class="keys"><span>Left thumb flies. Push past the ring to boost.</span><span>Right thumb aims. Bolts fire by themselves.</span><span>Flick it sideways to roll, down to flip round, up to strike.</span></div>`;
+
+const BUTTONS = `<div class="keys"><span><kbd>Left stick</kbd>Move</span><span><kbd>Right stick</kbd>Aim</span><span><kbd>RT</kbd>Fire</span><span><kbd>LT</kbd>Lance</span><span><kbd>LB</kbd>Missiles</span><span><kbd>RB</kbd>Tap to dash, hold to boost</span><span><kbd>A</kbd><kbd>B</kbd>Up, down</span><span><kbd>X</kbd>Roll</span><span><kbd>Y</kbd>Comet strike, or climb</span><span><kbd>R3</kbd>Flip round</span></div>`;
+const HELP: Record<Device, string> = { keys: KEYS, touch: FINGERS, pad: BUTTONS };
 
 const amount = (stat: StatId, n: number) => `+${n}${STATS[stat].unit}`;
 const RARITY = { common: "Common", rare: "Rare", prime: "Prime" };
@@ -55,13 +60,13 @@ function build(g: Game) {
 export function createPanels(hooks: PanelHooks) {
   let now: Screen = "none";
 
-  function draw(screen: Screen, touch: boolean) {
+  function draw(screen: Screen, device: Device) {
     now = screen;
     const g = hooks.game();
     const focus = (document.activeElement as HTMLElement | null)?.dataset;
     const was = focus?.buy ? `[data-buy="${focus.buy}"]` : focus?.hold ? `[data-hold="${focus.hold}"]` : focus?.do ? `[data-do="${focus.do}"]` : "";
     panel.className = `panel ${screen === "none" ? "" : "on"} ${screen === "title" ? "title" : "shade"}`;
-    const help = touch ? FINGERS : KEYS;
+    const help = HELP[device];
     if (screen === "none") panel.innerHTML = "";
     if (screen === "title")
       panel.innerHTML = `<div><h1>Arc Core</h1><p>The Hollow come at dusk to drain the Spire. Fly the city, pick your missions, and find the thing that sends them before the lights go out.</p>
@@ -104,7 +109,7 @@ export function createPanels(hooks: PanelHooks) {
         ${build(g)}<div class="row"><button class="go" id="again" type="button" data-do="begin">Fly again</button><button class="soft" type="button" data-do="quit">Title</button></div></div>`;
     }
     const target = (was && panel.querySelector<HTMLElement>(was)) || panel.querySelector<HTMLElement>(".go");
-    if (screen !== "none" && screen !== "title") target?.focus({ preventScroll: true });
+    if (screen !== "none" && (screen !== "title" || device === "pad")) target?.focus({ preventScroll: true });
   }
 
   panel.addEventListener("click", (e) => {
@@ -127,5 +132,34 @@ export function createPanels(hooks: PanelHooks) {
     hooks.changed();
   });
 
-  return { draw, screen: () => now };
+  const chosen = () => panel.querySelector<HTMLElement>("button:focus");
+  const main = () => panel.querySelector<HTMLElement>(".go");
+
+  /** Steps to the nearest button that way, preferring one straight ahead. */
+  function move(way: Way) {
+    const from = chosen()?.getBoundingClientRect();
+    if (!from) return main()?.focus();
+    const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[way] as [number, number];
+    let best: HTMLElement | null = null;
+    let least = Infinity;
+    for (const el of panel.querySelectorAll<HTMLElement>("button:enabled")) {
+      const to = el.getBoundingClientRect();
+      const x = (to.left + to.right - from.left - from.right) / 2;
+      const y = (to.top + to.bottom - from.top - from.bottom) / 2;
+      const ahead = x * dx + y * dy;
+      const score = ahead + 2 * Math.abs(x * dy + y * dx);
+      if (ahead > 4 && score < least) [best, least] = [el, score];
+    }
+    best?.focus();
+  }
+
+  /** A gamepad button in a menu. */
+  function press(action: "ok" | "back" | Way) {
+    // With nothing chosen, the first press only shows where you are.
+    if (action === "ok") (chosen() ?? main())?.[chosen() ? "click" : "focus"]();
+    else if (action === "back") panel.querySelector<HTMLElement>('[data-do="resume"], [data-do="decline"]')?.click();
+    else move(action);
+  }
+
+  return { draw, press, screen: () => now };
 }

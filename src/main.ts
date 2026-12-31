@@ -9,7 +9,7 @@ import { startMission } from "./sim/missions.ts";
 import type { Game, Input } from "./types.ts";
 import { createDrawer } from "./ui/drawer.ts";
 import { createHud } from "./ui/hud.ts";
-import { createControls } from "./ui/input.ts";
+import { createControls, type PadAction } from "./ui/input.ts";
 import { createPanels, type Screen } from "./ui/panels.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -48,7 +48,7 @@ const screen = (): Screen => (!playing ? "title" : paused ? "paused" : game.phas
 const controls = createControls(canvas, {
   active: flying,
   lost: () => flying() && !watching && pause(),
-  touched: () => refresh(),
+  switched: () => refresh(),
 });
 const panels = createPanels({
   game: () => game,
@@ -77,12 +77,14 @@ const drawer = createDrawer(tuning, {
 
 function refresh() {
   const now = screen();
-  box.classList.toggle("by-touch", controls.touch);
+  box.classList.toggle("by-touch", controls.device === "touch");
+  box.classList.toggle("by-pad", controls.device === "pad");
+  for (const key of box.querySelectorAll<HTMLElement>("#chips kbd")) key.textContent = (controls.device === "pad" ? key.dataset.pad : key.dataset.key) ?? "";
   $("hud").hidden = !playing;
-  $("touch").hidden = !controls.touch || now !== "none";
+  $("touch").hidden = controls.device !== "touch" || now !== "none";
   $("b-mute").classList.toggle("muted", isMuted());
   for (const id of ["flight", "chips"]) $(id).hidden = now !== "none";
-  panels.draw(now, controls.touch);
+  panels.draw(now, controls.device);
   if (now !== "none") controls.free();
 }
 
@@ -185,6 +187,16 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyT" && playing) tune();
 });
 
+// Browsers may keep sound off until a key or click, and a gamepad button does not always count.
+for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => playing && startAudio());
+
+function onPad(action: PadAction) {
+  if (action === "start" && playing && (paused || inAir())) return paused ? resume() : pause();
+  if (screen() === "none") return;
+  controls.release(); // the button that picks a menu item should not also fly the suit
+  panels.press(action === "start" ? "ok" : action);
+}
+
 let last = performance.now();
 let fps = 60;
 let shown = screen();
@@ -195,6 +207,8 @@ function loop(now: number) {
   last = now;
   if (real > 0) fps += (1 / real - fps) * 0.06;
   const dt = Math.min(0.1, real);
+  const action = controls.poll(dt);
+  if (action) onPad(action);
   const live = flying() || !playing;
   if (live) {
     slow = Math.max(0, slow - dt);
