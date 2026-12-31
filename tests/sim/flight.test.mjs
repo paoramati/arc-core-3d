@@ -57,8 +57,9 @@ test("the suit never ends a step inside a wall or the ground, at any angle", () 
     run(g, 8, (i) => ({ boost: true, dash: i % 100 === 0, yaw: (k / 24) * 6.28 + Math.sin(i / 90), pitch: Math.sin(i / 50 + k) * 0.7 }), () => {
       const p = g.suit.pos;
       assert.ok(p.y >= FLIGHT.radius - 0.05);
-      for (const { min, max } of g.city.boxes) {
-        const inside = p.x > min.x - 1 && p.x < max.x + 1 && p.y > min.y - 1 && p.y < max.y + 1 && p.z > min.z - 1 && p.z < max.z + 1;
+      for (const { min, max, round } of g.city.boxes) {
+        const level = p.y > min.y - 1 && p.y < max.y + 1;
+        const inside = level && (round ? Math.hypot(p.x - (min.x + max.x) / 2, p.z - (min.z + max.z) / 2) < (max.x - min.x) / 2 + 1 : p.x > min.x - 1 && p.x < max.x + 1 && p.z > min.z - 1 && p.z < max.z + 1);
         assert.ok(!inside, `clipped at ${JSON.stringify(p)}`);
       }
     });

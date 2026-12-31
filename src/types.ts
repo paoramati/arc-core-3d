@@ -9,7 +9,11 @@ export interface V3 {
 export interface Box {
   min: V3;
   max: V3;
-  kind: "tower" | "bridge" | "spire";
+  kind: "tower" | "bridge" | "spire" | "landmark" | "harbour";
+  /** An upright cylinder, as wide as the box. Its width and depth are the same. */
+  round?: boolean;
+  /** What a landmark or a piece of the harbour is made of. */
+  part?: "glass" | "stone" | "concrete" | "steel" | "cargo" | "hull" | "rock";
 }
 
 export interface City {

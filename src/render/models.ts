@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
 type Triple = [number, number, number];
-interface Part {
+export interface Part {
   geo: THREE.BufferGeometry;
   colour: number;
   at?: Triple;
