@@ -17,6 +17,15 @@ export const FLIGHT = {
   radius: 1.6,
   hoverGrip: 4.4, // how fast velocity catches up with the stick
   boostGrip: 3,
+  thrust: 150, // the most the jets can change your speed in hover, in metres a second, per second
+  carve: 3.6, // how fast boost swings your flight path round to where you look
+  carveCost: 0.9, // speed lost in a hard turn
+  dive: 0.32, // extra top speed pointing straight down
+  climb: 0.16, // top speed lost pointing straight up
+  coast: 0.9, // how fast speed above the top bleeds away. Lower keeps a dive's speed for longer
+  bumpSpeed: 30, // hit a wall head-on faster than this to bounce
+  bounce: 0.28,
+  knock: 1.1, // how hard a hit shoves you, for each point of damage
   dashSpeed: 112,
   dashTime: 0.2,
   dashCooldown: 1.6,

@@ -116,3 +116,58 @@ test("the same seed and inputs give the same game", () => {
   };
   assert.equal(go(), go());
 });
+
+test("diving gains speed that lasts for a while, and climbing costs it", () => {
+  const top = (pitch) => {
+    const g = quiet({ x: 0, y: pitch > 0 ? 60 : 210, z: 250 });
+    g.city = { boxes: [] };
+    run(g, 1.8, { boost: true, pitch });
+    return g;
+  };
+  const dive = top(-1.1);
+  assert.ok(speed(dive) > speed(top(0)) + 8);
+  assert.ok(speed(top(1.1)) < speed(top(0)) - 4);
+  const fast = speed(dive);
+  run(dive, 0.5, { boost: true });
+  assert.ok(speed(dive) > 68, `pulled out at ${speed(dive)} from ${fast}`);
+  run(dive, 3, { boost: true });
+  assert.ok(speed(dive) < 67, "but not for ever");
+});
+
+test("a dash does not make boost faster for good", () => {
+  const g = quiet();
+  g.city = { boxes: [] };
+  run(g, DT, { dash: true, boost: true });
+  run(g, 1.6, { boost: true });
+  assert.ok(speed(g) < 74, `still ${speed(g)}`);
+});
+
+test("letting go of boost takes a moment to stop, but not long", () => {
+  const g = quiet();
+  run(g, 1.5, { boost: true });
+  run(g, 0.2, {});
+  assert.ok(speed(g) > 30, "momentum");
+  run(g, 1.2, {});
+  assert.ok(speed(g) < 3);
+});
+
+test("hitting a wall head-on bounces once, and a glancing hit slides", () => {
+  const hit = (yaw) => {
+    const g = quiet({ x: 40, y: 90, z: 0 });
+    let back = 0;
+    const bumps = run(g, 0.8, { boost: true, yaw }, () => (back = Math.max(back, g.suit.vel.x))).filter((e) => e.type === "bump").length;
+    return { bumps, back };
+  };
+  const square = hit(Math.PI / 2);
+  assert.equal(square.bumps, 1);
+  assert.ok(square.back > 6, "thrown back");
+  assert.equal(hit(Math.PI / 4).bumps, 0);
+});
+
+test("being hit shoves the suit away from the blow", () => {
+  const g = quiet();
+  const p = g.suit.pos;
+  g.orbs.push({ pos: { x: p.x - 4, y: p.y, z: p.z }, vel: { x: 60, y: 0, z: 0 }, life: 1, damage: 12 });
+  run(g, 0.1, {});
+  assert.ok(g.suit.hp < 100 && g.suit.vel.x > 4);
+});

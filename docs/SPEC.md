@@ -27,7 +27,7 @@ The 2D prototype proved the wave-and-upgrade loop. It cannot give the feeling of
 
 Meridian is an island city at dusk. The **Spire** at its centre powers it. Drones called **the Hollow** arrive every evening to drain it.
 
-The suit is the **Kestrel**: a trim, close-fitting suit of black plate with orange seams, four slanted red eyes, jointed hands and feet, no wings, and the Arc Core mounted **on the spine**. The camera sits behind the player, so the core is always in view, and its brightness is the energy gauge. It is cel-shaded in three steps with a thin inked outline, and that is as far as the drawn look goes. The onboard assistant is **WREN**, which speaks in short lines of text.
+The suit is the **Kestrel**: a powerful human build in heavy gunmetal plate over a black undersuit, with copper-orange showing in the seams. Broad slab shoulders, thick gauntlets and boots, four slanted red eyes, swept fins, jointed hands and feet, no wings, and the Arc Core mounted **on the spine**, never the chest. The camera sits behind the player, so the core is always in view, and its brightness is the energy gauge. It is real metal: brushed plates, polished joints, and reflections of the dusk sky and lit windows that slide across it as it flies. The onboard assistant is **WREN**, which speaks in short lines of text.
 
 The Kestrel is our own design. It should not drift towards an existing character from film, comics, games or anime.
 
@@ -82,8 +82,10 @@ The simulation runs at a fixed 60 steps per second. Rendering interpolates betwe
 
 - **Boost** is held. Weapons work in both modes.
 - **Dash** fires on the *press* of Boost, never on release, so it has no input delay. Keep holding and it flows into Boost. 0.28 s of invulnerability, 1.6 s cooldown. If it is on cooldown, the press just boosts.
+- **Momentum**: Boost swings your flight path round to where you look instead of snapping to it, and hard turns cost a little speed. Diving goes up to 32% faster and climbing up to 16% slower. Speed from a dive bleeds away over a second or two after you level out.
+- **Weight**: in Hover the jets can only push so hard, so stopping from Boost takes about a second. Hits shove the suit.
 - **Skim**: boosting within 9 m of a building recharges Arc Energy quickly. This is the main reason to fly dangerously.
-- **Collision**: the suit is a 1.6 m sphere against axis-aligned boxes. It slides along surfaces and never sticks or passes through. Scraping does no damage.
+- **Collision**: the suit is a 1.6 m sphere against axis-aligned boxes. It slides along surfaces and never sticks or passes through. Flying head-on into a wall faster than 30 m/s bounces it back. Neither does damage.
 - **Airspace**: a 330 m radius and a 230 m ceiling. Past it, WREN warns and a growing force turns you back. There is no invisible wall.
 
 ### Thrust you can see

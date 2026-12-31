@@ -121,8 +121,32 @@ export function buildGround() {
   return mesh;
 }
 
+/** What polished metal sees: this sky, with studio lights added so plates always have something to catch. */
+export function buildReflections(renderer: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene();
+  const lamp = (x: number, y: number, z: number, w: number, h: number, colour: number, power: number) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(power), side: THREE.DoubleSide }));
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 0, 0);
+    scene.add(mesh);
+  };
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1c1322 }));
+  ground.position.y = -6;
+  scene.add(buildSky(), ground);
+  lamp(SUN.x * 20, 3, SUN.z * 20, 14, 5, 0xff8a42, 3);
+  lamp(4, 18, 5, 16, 5, 0xbfd0ff, 4);
+  lamp(17, 5, 10, 3, 15, 0x7fa8ff, 4.5);
+  lamp(-13, 6, 16, 3, 13, 0xa9b8ff, 3.5);
+  // The lit city, all the way round and low down.
+  for (let i = 0; i < 14; i++) lamp(Math.sin(i * 0.449) * 22, -2.6 + (i % 3) * 0.8, Math.cos(i * 0.449) * 22, 3 + (i % 4), 1.3, 0xffa050, 1.3);
+  const maker = new THREE.PMREMGenerator(renderer);
+  const { texture } = maker.fromScene(scene, 0.015, 0.1, 4000);
+  maker.dispose();
+  return texture;
+}
+
 /** Applies the same dusk haze to lit materials. */
-export function haze(material: THREE.Material, extra?: { vertex?: string; fragment?: string; varyings?: string; emissive?: string }) {
+export function haze(material: THREE.Material, extra?: { vertex?: string; fragment?: string; varyings?: string; emissive?: string; final?: string }) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
@@ -143,6 +167,7 @@ export function haze(material: THREE.Material, extra?: { vertex?: string; fragme
       .replace(
         "#include <opaque_fragment>",
         `#include <opaque_fragment>
+        ${extra?.final ?? ""}
         vec3 toEye = vWorld - cameraPosition; float far_ = length(toEye);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, skyColour(vec3(toEye.x, .015 * far_, toEye.z) / far_) * .78, 1. - exp(-pow(far_ * .00185, 1.6)));`,
       );
