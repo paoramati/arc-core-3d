@@ -12,6 +12,7 @@ import type { EnemyKind, Game, GameEvent, V3 } from "../types.ts";
 import { SUN, buildGround, buildReflections, buildSky, buildSpire, buildTowers, haze, shared } from "./city.ts";
 import { CYAN, DANGER, EMBER, SMOKE, WHITE, buildMotes, buildParticles, buildPool, buildRings, buildTrail } from "./effects.ts";
 import { hollow } from "./models.ts";
+import { buildPlaces } from "./places.ts";
 import { buildSuit } from "./suit.ts";
 
 export interface Frame {
@@ -42,7 +43,8 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
   scene.add(sun, rim, buildSky(), buildGround(), buildTowers(city));
   const spire = buildSpire();
   const suit = buildSuit(buildReflections(renderer));
-  scene.add(spire.group, suit.root, ...suit.flames);
+  const places = buildPlaces(city);
+  scene.add(places.group, spire.group, suit.root, ...suit.flames);
 
   const drones = {} as Record<EnemyKind, { body: ReturnType<typeof buildPool>; glow: ReturnType<typeof buildPool> }>;
   const hull = haze(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x1a1020 }));
@@ -284,6 +286,7 @@ export function createView(canvas: HTMLCanvasElement, city: Game["city"], fixedQ
     shared.uTime.value = time;
     shared.uPower.value += (power - shared.uPower.value) * Math.min(1, f.dt * 2);
     spire.update(time, power, spireHurt);
+    places.update(time, power);
 
     // Suit.
     suit.update(g, pos, f.yaw, f.pitch, Math.max(dt, 1e-4), time);

@@ -3,6 +3,7 @@ import { DT, FLIGHT, MOVES } from "../data/tuning.ts";
 import type { Game, Input, V3 } from "../types.ts";
 import { castRay, collide, nearestWall } from "./city.ts";
 import { emit } from "./events.ts";
+import { HARBOUR } from "./places.ts";
 import { runMove, startMove } from "./moves.ts";
 import { blast } from "./weapons.ts";
 import { add, advance, clamp, copy, dot, forward, len, mix, norm, rightOf, scale, sub, v } from "./vec.ts";
@@ -139,10 +140,15 @@ function holdInAirspace(g: Game, want: V3) {
   const { pos } = g.suit;
   const out = Math.hypot(pos.x, pos.z);
   const top = Math.max(40, g.tuning.boostSpeed * (1 + g.stats.speed / 100)) * 1.4;
-  const past = (out - FLIGHT.airRadius) / 45;
+  // Two circles, one round the Spire and one over the harbour. Whichever edge is nearer pushes back.
+  const hx = pos.x - HARBOUR.x;
+  const hz = pos.z - HARBOUR.z;
+  const off = Math.hypot(hx, hz);
+  const past = Math.min(out - FLIGHT.airRadius, off - HARBOUR.radius) / 45;
   if (past > 0) {
-    want.x -= (pos.x / out) * past * top;
-    want.z -= (pos.z / out) * past * top;
+    const [x, z] = out - FLIGHT.airRadius < off - HARBOUR.radius ? [pos.x / out, pos.z / out] : [hx / off, hz / off];
+    want.x -= x * past * top;
+    want.z -= z * past * top;
   }
   const over = (pos.y - FLIGHT.airCeiling) / 25;
   if (over > 0) want.y -= over * top;

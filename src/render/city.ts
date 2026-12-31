@@ -146,7 +146,7 @@ export function buildReflections(renderer: THREE.WebGLRenderer) {
 }
 
 /** Applies the same dusk haze to lit materials. */
-export function haze(material: THREE.Material, extra?: { vertex?: string; fragment?: string; varyings?: string; emissive?: string; final?: string }) {
+export function haze<M extends THREE.Material>(material: M, extra?: { vertex?: string; fragment?: string; varyings?: string; emissive?: string; final?: string }) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
@@ -172,27 +172,44 @@ export function haze(material: THREE.Material, extra?: { vertex?: string; fragme
         gl_FragColor.rgb = mix(gl_FragColor.rgb, skyColour(vec3(toEye.x, .015 * far_, toEye.z) / far_) * .78, 1. - exp(-pow(far_ * .00185, 1.6)));`,
       );
   };
+  // Without this, two materials of the same type would share whichever shader was built first.
+  material.customProgramCacheKey = () => JSON.stringify(extra ?? {});
   return material;
 }
 
 export function buildTowers(city: City) {
-  const boxes = city.boxes.filter((b) => b.kind !== "spire");
-  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const group = new THREE.Group();
+  const boxes = city.boxes.filter((b) => b.kind === "tower" || b.kind === "bridge" || b.part === "glass");
+  group.add(walls(boxes.filter((b) => !b.round), false), walls(boxes.filter((b) => b.round), true));
+  return group;
+}
+
+/** Every building of one shape, windows and all, in one draw call. */
+function walls(boxes: City["boxes"], round: boolean) {
+  const geo = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 40) : new THREE.BoxGeometry(1, 1, 1);
   const tops = new Float32Array(boxes.length);
   const material = haze(new THREE.MeshLambertMaterial({ flatShading: true }), {
-    varyings: "attribute float aTop; varying float vTop; flat varying vec3 vFace;",
-    vertex: "vTop = aTop; vFace = normal;",
+    varyings: "attribute float aTop; varying float vTop; flat varying vec3 vFace; flat varying vec3 vRound;",
+    // For round towers: the middle, and how wide.
+    vertex: `vTop = aTop; vFace = normal; vRound = vec3(instanceMatrix[3].xz, ${round ? "length(instanceMatrix[0].xyz) * .5" : "0."});`,
     emissive: `
       if (abs(vFace.y) < .5) {
-        vec3 face = floor(vFace + .5);
-        float along = abs(vFace.x) > .5 ? vWorld.z : vWorld.x;
-        vec2 grid = vec2(along / 2.1, vWorld.y / 3.1);
+        bool drum = vRound.z > 0.;
+        vec3 face = drum ? vec3(0.) : floor(vFace + .5);
+        vec2 off = vWorld.xz - vRound.xy;
+        float along = drum ? atan(off.y, off.x) * vRound.z : abs(vFace.x) > .5 ? vWorld.z : vWorld.x;
+        vec2 home = floor((drum ? vRound.xy : vWorld.xz - face.xz) / 64. + .5);
+        // Three kinds of front: punched windows, long ribbons of glass, or tall narrow bays.
+        float style = hash(home + 21.);
+        vec2 grid = style < .4 ? vec2(along / 2.1, vWorld.y / 3.1) : style < .72 ? vec2(along / 6.5, vWorld.y / 3.6) : vec2(along / 1.7, vWorld.y / 7.4);
         vec2 id = floor(grid) + vec2(face.x * 31. + face.z * 57., 0.);
         vec2 f = fract(grid);
-        float pane = smoothstep(.12, .2, f.x) * smoothstep(.88, .8, f.x) * smoothstep(.24, .32, f.y) * smoothstep(.84, .76, f.y);
+        vec2 rim = style < .4 ? vec2(.12, .24) : style < .72 ? vec2(.02, .34) : vec2(.26, .07);
+        vec2 inset = smoothstep(rim, rim + vec2(.06, .07), f) * smoothstep(1. - rim * vec2(1., .7), .94 - rim * vec2(1., .7), f);
+        float pane = inset.x * inset.y;
         // Far away, windows blur into an even glow instead of shimmering.
         float blur = clamp(max(fwidth(grid.x), fwidth(grid.y)) * 1.6 - .25, 0., 1.);
-        float block = hash(floor(vWorld.xz / 64. + .5 - face.xz * .02) + 9.);
+        float block = hash(home + 9.);
         float alive = smoothstep(block - .18, block + .02, uPower * 1.25);
         float on = step(.62, hash(id)) * (.25 + .75 * hash(id + 5.));
         vec3 tint = mix(vec3(1.,.42,.13), vec3(1.,.72,.42), step(.72, hash(id + 11.)));

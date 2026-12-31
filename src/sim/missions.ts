@@ -6,6 +6,7 @@ import { rollPicks } from "./armory.ts";
 import { nearestWall } from "./city.ts";
 import { hurtSpire } from "./enemies.ts";
 import { emit, say } from "./events.ts";
+import { FINDS } from "./places.ts";
 import { random, segmentDistance, v } from "./vec.ts";
 import { maxHp, openShop, spawnGroups } from "./waves.ts";
 
@@ -55,6 +56,7 @@ export function patrol(g: Game) {
     const p = v(Math.cos(a) * d, 24 + random(g.rng) * 90, Math.sin(a) * d);
     if (nearestWall(g.city, p) > 3) g.cells.push({ pos: p, vel: v(), value: 1, age: 0 });
   }
+  for (const p of FINDS) if (!g.cells.some((c) => c.pos.x === p.x && c.pos.z === p.z)) g.cells.push({ pos: { ...p }, vel: v(), value: 1, age: 0 });
   const next = board(g);
   const boss = next.some((i) => MISSIONS[i]!.kind === "boss");
   say(g, g.done.length === 0 ? "The columns of light are missions. Fly into one." : boss ? "The Warden is here. Its column is red." : `${next.length === 1 ? "One mission" : `${next.length} missions`} waiting. Take your time.`);

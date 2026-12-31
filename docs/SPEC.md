@@ -33,6 +33,16 @@ The Kestrel is our own design. It should not drift towards an existing character
 
 The city's lights follow the Spire's health. As it drains, districts go dark, so the player can see they are losing without reading a bar.
 
+### Places to fly
+
+- **Towers** come square or round, with punched windows, ribbons of glass or tall bays, and tanks, masts and signs on the roofs.
+- **The Gate**: twin towers joined at the top. Fly through the gap.
+- **The Bowl**: a stadium with no roof, lit all night.
+- **The Observatory**: a drum under a dome.
+- **The harbour**, on the sunset side: a quay with cranes to fly between, containers, a ship at anchor, and a suspension bridge across the mouth with 44 m of air under it.
+- What you see is what you hit. Only things too small to matter, such as cables, masts and lamps, can be flown through.
+- On patrol, salvage marks the good flying: under the bridge, between the crane legs, through the Gate and in the Bowl.
+
 ## Core loop
 
 1. **Patrol**: fly the city freely. Nothing hostile appears until the player asks for it.
@@ -86,7 +96,7 @@ The simulation runs at a fixed 60 steps per second. Rendering interpolates betwe
 - **Weight**: in Hover the jets can only push so hard, so stopping from Boost takes about a second. Hits shove the suit.
 - **Skim**: boosting within 9 m of a building recharges Arc Energy quickly. This is the main reason to fly dangerously.
 - **Collision**: the suit is a 1.6 m sphere against axis-aligned boxes. It slides along surfaces and never sticks or passes through. Flying head-on into a wall faster than 30 m/s bounces it back. Neither does damage.
-- **Airspace**: a 330 m radius and a 230 m ceiling. Past it, WREN warns and a growing force turns you back. There is no invisible wall.
+- **Airspace**: a 330 m radius round the Spire, plus 170 m round the harbour, and a 230 m ceiling. Past it, WREN warns and a growing force turns you back. There is no invisible wall.
 
 ### Thrust you can see
 
